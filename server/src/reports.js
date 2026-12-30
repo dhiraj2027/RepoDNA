@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { problem } from './app.js'
-export const configured = () => Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_MODEL)
+export const configured = () =>
+  Boolean(process.env.GEMINI_API_KEY?.trim() && process.env.GEMINI_MODEL?.trim())
 function rank({ files, graph }, question = '') {
   const terms =
     question
@@ -29,6 +30,7 @@ function rank({ files, graph }, question = '') {
 }
 export async function context(row, question, source) {
   const ranked = rank(row.analysis, question)
+  if (!ranked.length) throw problem(422, 'No source evidence available.')
   const best = ranked[0].f.path
   const neighbors = new Set(
     row.analysis.graph.edges
@@ -51,7 +53,7 @@ export async function context(row, question, source) {
       imports: f.imports?.slice(0, 8).map((d) => d.specifier?.slice(0, 120)),
       exports: f.exports?.slice(0, 10).map((e) => e.name),
       snippet: (await source(row, f.path))
-        .split('\n')
+        .split(/\r\n?|\n|\u2028|\u2029/u)
         .slice(line - 1, line + 13)
         .join('\n')
         .slice(0, 1000),
@@ -61,11 +63,11 @@ export async function context(row, question, source) {
 async function generate(question, evidence) {
   const { GoogleGenAI } = await import('@google/genai')
   const client = new GoogleGenAI({
-    apiKey: process.env.GEMINI_API_KEY,
+    apiKey: process.env.GEMINI_API_KEY.trim(),
     httpOptions: { timeout: 30000 },
   })
   const result = await client.models.generateContent({
-    model: process.env.GEMINI_MODEL,
+    model: process.env.GEMINI_MODEL.trim(),
     contents: JSON.stringify({ question, evidence }),
     config: {
       systemInstruction:
@@ -86,13 +88,13 @@ export async function ask(row, body, source, provider = generate) {
     throw problem(422, 'Evidence exceeds the assistant limit.')
   try {
     const text = await provider(question, evidence)
-    if (!text) throw Error('Empty response')
+    if (typeof text !== 'string' || !text.trim()) throw Error('Empty response')
     const answer = text.replace(/\[(\d+)\]/g, (match, id) =>
       evidence[id - 1] ? match : '[unverified]',
     )
     return { answer, references: evidence.map(({ ref, path, line }) => ({ ref, path, line })) }
   } catch (e) {
-    if (e.status === 429) throw problem(429, 'Gemini rate limit reached.')
+    if (e?.status === 429) throw problem(429, 'Gemini rate limit reached.')
     throw problem(502, 'Gemini could not answer. Check model, key and connectivity.')
   }
 }
@@ -116,7 +118,13 @@ export function documentation(row) {
     '## Onboarding and important files',
     'Start with these connected modules. Follow imports, then inspect their consumers and tests.',
     ...important.map(
-      ({ f }, i) => i + 1 + '. ' + safe(f.path) + ' — ' + f.imports?.length + ' imports',
+      ({ f }, i) =>
+        i +
+        1 +
+        '. ' +
+        safe(f.path) +
+        ' — ' +
+        (f.imports ? f.imports.length + ' imports' : 'parse unavailable'),
     ),
     '## Directory structure',
     ...files.map((f) => '- ' + safe(f.path)),

@@ -57,7 +57,14 @@ export default function Assistant({ repo }) {
           'Where should I start reading?',
           'Which modules depend on ' + repo.analysis.files[0].path + '?',
         ].map((q) => (
-          <button key={q} onClick={() => ask(q)}>
+          <button
+            key={q}
+            disabled={query.isPending}
+            onClick={() => {
+              ask(q)
+              allow(false)
+            }}
+          >
             {q}
           </button>
         ))}
@@ -77,16 +84,25 @@ export default function Assistant({ repo }) {
           placeholder="Ask about a function or file"
           maxLength={800}
           value={question}
-          onChange={(e) => ask(e.target.value)}
+          disabled={query.isPending}
+          onChange={(e) => {
+            ask(e.target.value)
+            allow(false)
+          }}
         />
         <label>
-          <input type="checkbox" checked={consent} onChange={(e) => allow(e.target.checked)} /> Send
-          this question, metadata and up to four source snippets to Google Gemini. API charges may
-          apply.
+          <input
+            type="checkbox"
+            disabled={!status.data?.configured || query.isPending}
+            checked={consent}
+            onChange={(e) => allow(e.target.checked)}
+          />{' '}
+          Send this question, metadata and up to four source snippets to Google Gemini. API charges
+          may apply.
         </label>
         <button
           className="primary"
-          disabled={!consent || !status.data?.configured || query.isPending}
+          disabled={!question.trim() || !consent || !status.data?.configured || query.isPending}
         >
           {query.isPending ? 'Thinking…' : 'Ask Gemini'}
         </button>
