@@ -1,0 +1,8 @@
+node_modules
+.runtime
+.local
+dist
+coverage
+package-lock.json
+test-results
+playwright-report

@@ -1,0 +1,29 @@
+generator client {
+ provider = "prisma-client-js"
+}
+datasource db {
+ provider = "postgresql"
+}
+model Repository {
+ id String @id
+ url String @unique
+ branch String
+ description String
+ revision String
+ version Int
+ analysis Json
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ snapshots Snapshot[]
+ @@index([updatedAt])
+}
+model Snapshot {
+ id String @id @default(uuid())
+ repositoryId String
+ repository Repository @relation(fields:[repositoryId],references:[id],onDelete:Cascade)
+ revision String
+ version Int
+ data Json
+ createdAt DateTime @default(now())
+ @@unique([repositoryId, revision, version])
+}
