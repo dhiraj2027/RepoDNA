@@ -5,6 +5,8 @@ import { history } from '../history.js'
 import { spawn } from 'node:child_process'
 import { fixture, retrieve, scan, git, gitEnv, gitOptions, limits, fail } from './git.js'
 const { dir, url, previous } = workerData
+const controller = new AbortController()
+parentPort.once('message', () => controller.abort())
 const progress = (stage) => parentPort.postMessage({ stage })
 async function clone() {
   const proc = spawn(
@@ -22,7 +24,7 @@ async function clone() {
     ],
     { env: gitEnv, stdio: 'ignore', windowsHide: true, timeout: limits.ms },
   )
-  parentPort.once('message', () => proc.kill())
+  controller.signal.addEventListener('abort', () => proc.kill(), { once: true })
   await new Promise((resolve, reject) => {
     proc.on('error', reject)
     proc.on('close', (code) => (code ? reject(new Error('Clone failed')) : resolve()))
@@ -30,8 +32,10 @@ async function clone() {
 }
 async function run() {
   progress('Retrieving repository')
-  const meta = url === 'demo' ? fixture(dir) : await retrieve(dir, url)
+  const meta = url === 'demo' ? fixture(dir) : await retrieve(dir, url, controller.signal)
+  controller.signal.throwIfAborted()
   if (url !== 'demo') await clone()
+  controller.signal.throwIfAborted()
   let revision
   try {
     revision = git(dir, ['rev-parse', '--verify', 'HEAD']).toString().trim()

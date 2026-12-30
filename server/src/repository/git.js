@@ -61,11 +61,13 @@ export function git(cwd, args, input, extraEnv) {
 export function fail(message) {
   throw Object.assign(new Error(message), { safe: message })
 }
-export async function retrieve(dir, url) {
+export async function retrieve(dir, url, signal) {
   const name = url.split('/').slice(-2).join('/')
   const response = await fetch('https://api.github.com/repos/' + name, {
     redirect: 'error',
-    signal: AbortSignal.timeout(20000),
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(20000)])
+      : AbortSignal.timeout(20000),
   })
   if (response.status === 403 || response.status === 429)
     fail('GitHub request limit reached. Try again later.')

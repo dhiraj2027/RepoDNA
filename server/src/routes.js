@@ -79,7 +79,7 @@ export function repositories(db, root = resolve('.local/repos')) {
     if (old && old.revision !== row.revision) await cleanup(folder(old))
   }
   async function analyze(job) {
-    let dir, worker, timer, outcome
+    let dir, worker, timer, outcome, drain
     const send = (stage, state = 'running') => {
       job.stage = stage
       job.state = state
@@ -97,14 +97,24 @@ export function repositories(db, root = resolve('.local/repos')) {
           workerData: { url: job.url, dir, previous },
           resourceLimits: { maxOldGenerationSizeMb: 512 },
         })
-        job.stop = () => {
+        const stop = (error) => {
+          if (drain) return
+          // Allow a pending Git child to close before destroying its worker.
+          // Bound the wait in case a synchronous parser cannot process messages.
+          if (job.url !== 'demo') {
+            drain = new Promise((done) => {
+              const timeout = setTimeout(done, 1000)
+              worker.once('exit', () => {
+                clearTimeout(timeout)
+                done()
+              })
+            })
+          }
           worker.postMessage('stop')
-          reject(problem(409, 'Analysis cancelled'))
+          reject(error)
         }
-        timer = setTimeout(() => {
-          worker.postMessage('stop')
-          reject(problem(408, 'Analysis time limit reached'))
-        }, limits.ms)
+        job.stop = () => stop(problem(409, 'Analysis cancelled'))
+        timer = setTimeout(() => stop(problem(408, 'Analysis time limit reached')), limits.ms)
 
         worker.on('message', (m) => {
           if (m.stage) send(m.stage)
@@ -138,6 +148,7 @@ export function repositories(db, root = resolve('.local/repos')) {
       ]
     } finally {
       clearTimeout(timer)
+      await drain
       await worker?.terminate()
       if (dir)
         await rm(dir, { recursive: true, force: true, maxRetries: 5 }).catch(() =>
