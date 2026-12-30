@@ -113,7 +113,13 @@ export default function Home() {
     [error, setError] = useState('')
   const stream = useRef()
   const recent = useData('?page=' + page)
-  useEffect(() => () => stream.current?.close(), [])
+  useEffect(() => {
+    if (location.state?.refresh) {
+      navigate('/', { replace: true, state: null })
+      start(location.state.refresh)
+    }
+    return () => stream.current?.close()
+  }, [])
   async function start(value) {
     setError('')
     if (value !== 'demo' && !/^https:\/\/github\.com\/[\w-]+\/[\w.-]+\/?$/i.test(value)) {

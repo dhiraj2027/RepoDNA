@@ -7,6 +7,25 @@ const texts = {
   'c.test.js': "import {render} from './b';render();import('lib');import('./missing')",
   'd.js': "import {read} from './a'",
 }
+it('checks signature arity, name collisions and package consumers', () => {
+  const texts = {
+    'f.js': 'export const run=()=>0;export const used=1',
+    'c.cjs': "const {run:go}=require('./f');const dep=require('dep');function test(){dep();go(1)}",
+  }
+  const facts = analyze({
+    files: Object.keys(texts).map((path) => ({ path, supported: true })),
+    texts,
+    warnings: [],
+  })
+  const target = facts.symbols[0].id
+  expect(
+    simulate(facts, { action: 'Change signature', target, proposal: 'x,y' }).checks,
+  ).toHaveLength(1)
+  expect(() => simulate(facts, { action: 'Rename export', target, proposal: 'used' })).toThrow(
+    /already/,
+  )
+  expect(simulate(facts, { action: 'Remove dependency', target: 'pkg:dep' }).direct).toBe(2)
+})
 const data = analyze({
   files: Object.keys(texts).map((path) => ({ path, supported: true })),
   texts,

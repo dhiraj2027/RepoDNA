@@ -7,6 +7,8 @@
     "node": "^24.0.0"
   },
   "scripts": {
+    "bench": "node scripts/bench.js",
+    "test:live": "node scripts/live.js",
     "dev": "concurrently -k \"npm run dev:server\" \"npm run dev:client\"",
     "dev:client": "vite",
     "dev:server": "node server/src/server.js",
@@ -65,7 +67,7 @@
   },
   "overrides": {
     "dompurify": "^3.5.2",
-    "effect": "3",
-    "mysql2": "3"
+    "effect": "3.22.6",
+    "mysql2": "3.27.0"
   }
 }

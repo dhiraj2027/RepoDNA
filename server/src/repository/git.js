@@ -46,10 +46,10 @@ export const gitOptions = [
   '-c',
   'credential.helper=',
 ]
-export function git(cwd, args, input) {
+export function git(cwd, args, input, extraEnv) {
   return execFileSync('git', [...gitOptions, ...args], {
     cwd,
-    env: gitEnv,
+    env: { ...gitEnv, ...extraEnv },
     windowsHide: true,
     timeout: limits.ms,
     input,
@@ -83,11 +83,12 @@ export function scan(dir, revision, bounds = limits) {
     warnings = []
   let total = 0
   for (const entry of entries) {
-    const [header, path] = entry.split('\t')
+    const [header, path, ...extra] = entry.split('\t')
     const [mode, , oid, length] = header.split(/\s+/)
     if (
       !/^100/.test(mode) ||
       !path ||
+      extra.length ||
       /[\p{Cc}\\�]/u.test(path) ||
       /(^|\/)(node_modules|dist|build|coverage|\.git|generated|vendor|\.next|out)(\/|$)|\.(min|bundle|generated)\.|lock\.json$/i.test(
         path,
@@ -130,17 +131,16 @@ export function fixture(dir) {
     mkdirSync(dirname(join(dir, path)), { recursive: true })
     writeFileSync(join(dir, path), text)
   }
+  let day = 0
   const commit = (title, name) => {
+    const timestamp = '2025-04-0' + ++day + 'T12:00:00Z'
     git(dir, ['add', '--all'])
-    git(dir, [
-      '-c',
-      'user.name=' + name,
-      '-c',
-      'user.email=demo@example.invalid',
-      'commit',
-      '-m',
-      title,
-    ])
+    git(
+      dir,
+      ['-c', 'user.name=' + name, '-c', 'user.email=demo@example.invalid', 'commit', '-m', title],
+      undefined,
+      { GIT_AUTHOR_DATE: timestamp, GIT_COMMITTER_DATE: timestamp },
+    )
   }
   save(
     'lib/money.js',

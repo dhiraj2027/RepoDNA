@@ -1,4 +1,4 @@
-export const version = 1
+export const version = 2
 export function storage(db) {
   const data = new Map()
   return {

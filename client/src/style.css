@@ -493,7 +493,7 @@ progress {
   border-bottom: 1px solid var(--border);
 }
 .legend {
-  border-block: 1px solid var(--border) 0;
+  border-top: 1px solid var(--border);
   font-size: 12px;
 }
 .surface {
@@ -510,6 +510,9 @@ progress {
 .canvas {
   position: absolute;
   inset: 0;
+}
+.graph:not(.preview) .canvas {
+  bottom: 52px;
 }
 .zoom {
   position: absolute;
@@ -578,6 +581,8 @@ progress {
   nav > * {
     flex: none;
   }
+  aside a,
+  aside button,
   aside nav {
     width: auto;
   }

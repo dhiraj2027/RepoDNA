@@ -16,6 +16,7 @@ const palette = {
   cycle: '#ff7b91',
   path: '#67f0ba',
 }
+const empty = []
 const layout = {
   name: 'breadthfirst',
   directed: false,
@@ -30,13 +31,15 @@ export default function Graph({
   mode = 'files',
   preview = false,
   impact,
-  hidden = [],
+  hidden = empty,
 }) {
   const canvas = useRef(),
     box = useRef(),
     cy = useRef(),
     pick = useRef()
   pick.current = onSelect
+  const [localSelection, focusNode] = useState('')
+  selected = onSelect || impact ? selected : localSelection || selected
   const [external, setExternal] = useState(false),
     [show, setShow] = useState('all'),
     [edge, setEdge] = useState(''),
@@ -63,9 +66,8 @@ export default function Graph({
     const path = pathTo(reachable, end),
       loop = new Set(cycles.flat())
     const near = new Set([...reachable.distance.keys(), ...bfs(reverse, selected).distance.keys()])
-    const shown = new Set(
-      [...path, ...near, ...(show === 'near' ? [] : forward.keys())].slice(0, preview ? 25 : 90),
-    )
+    const ordered = new Set([...path, ...near, ...(show === 'near' ? [] : forward.keys())])
+    const shown = new Set([...ordered].slice(0, preview ? 25 : 90))
     const items = allowed
       .filter((n) => shown.has(n.id))
       .map((n) => {
@@ -109,8 +111,10 @@ export default function Graph({
     const instance = cytoscape({
       container: canvas.current,
       elements,
-      layout,
-      wheelSensitivity: 0.25,
+      layout:
+        canvas.current.clientWidth < 450 && count <= 24
+          ? { name: 'grid', cols: 2, padding: 16, spacingFactor: 1.03 }
+          : layout,
       style: [
         {
           selector: 'node',
@@ -124,7 +128,7 @@ export default function Graph({
             color: 'data(color)',
             opacity: 'data(opacity)',
             label: 'data(label)',
-            'font-size': 12,
+            'font-size': 14,
             'font-family': 'Consolas, monospace',
             'text-valign': 'center',
             'text-wrap': 'ellipsis',
@@ -144,7 +148,20 @@ export default function Graph({
       ],
     })
     cy.current = instance
-    instance.on('tap', 'node', (e) => pick.current?.(e.target.id()))
+    instance.on('tap', 'node', (e) => {
+      if (pick.current) pick.current(e.target.id())
+      else if (!impact) focusNode(e.target.id())
+    })
+    if (impact && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      for (const node of instance.nodes()) {
+        const state = impact[node.id()]
+        if (state)
+          node
+            .style('opacity', 0.15)
+            .delay(state === 'direct' ? 80 : 360)
+            .animate({ style: { opacity: 1 }, duration: 260 })
+      }
+    }
     const observer = new ResizeObserver(() => {
       instance.resize()
       instance.fit(undefined, 26)
@@ -207,7 +224,14 @@ export default function Graph({
                 >
                   <option value="">Path to…</option>
                   {nodes
-                    .filter((n) => n.id !== selected && (mode === 'files') === (n.type === 'file'))
+                    .filter(
+                      (n) =>
+                        n.id !== selected &&
+                        (mode === 'all' ||
+                          (mode === 'files'
+                            ? n.type === 'file' || (external && n.type === 'package')
+                            : !['file', 'package'].includes(n.type))),
+                    )
                     .map((n) => (
                       <option value={n.id} key={n.id}>
                         {n.type === 'file' ? n.id : n.name + ' · ' + n.file}

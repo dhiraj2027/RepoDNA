@@ -20,7 +20,11 @@ export function repositories(db, root = resolve('.local/repos')) {
     jobs = new Map(),
     events = new EventEmitter()
   let active
-  const folder = (row) => join(root, row.id, row.revision)
+  const folder = (row) => {
+    if (!/^[0-9a-f]{24}$/.test(row.id) || !/^[0-9a-f]{40,64}$/.test(row.revision))
+      throw problem(409, 'Invalid cache identity')
+    return join(root, row.id, row.revision)
+  }
   async function source(row, path) {
     const f = row.analysis.files.find((f) => f.path === path)
     if (!f) throw problem(404, 'Unknown file')
@@ -39,7 +43,7 @@ export function repositories(db, root = resolve('.local/repos')) {
     }
   }
   async function analyze(job) {
-    let dir, worker, timer
+    let dir, worker, timer, outcome
     const send = (stage, state = 'running') => {
       job.stage = stage
       job.state = state
@@ -89,12 +93,12 @@ export function repositories(db, root = resolve('.local/repos')) {
         if (old && old.revision !== row.revision)
           await rm(folder(old), { force: true, recursive: true })
       }
-      send(result.cached ? 'Revision already analyzed' : 'Analysis completed', 'ready')
+      outcome = [result.cached ? 'Revision already analyzed' : 'Analysis completed', 'ready']
     } catch (e) {
-      send(
+      outcome = [
         e.publicMessage || 'Could not save analysis. Check storage.',
         job.cancelled ? 'cancelled' : 'failed',
-      )
+      ]
     } finally {
       clearTimeout(timer)
       await worker?.terminate()
@@ -103,6 +107,8 @@ export function repositories(db, root = resolve('.local/repos')) {
           log.warn('Temporary cleanup failed'),
         )
       active = null
+      delete job.stop
+      send(...outcome)
     }
   }
   router.get('/', async (req, res) => {
@@ -120,6 +126,7 @@ export function repositories(db, root = resolve('.local/repos')) {
     const id = createHash('sha256').update(url).digest('hex').slice(0, 24)
     const job = { id, url, stage: 'Validating repository', state: 'running' }
     active = job
+    jobs.delete(id)
     jobs.set(id, job)
     if (jobs.size > 100) jobs.delete(jobs.keys().next().value)
     void analyze(job)
@@ -160,6 +167,7 @@ export function repositories(db, root = resolve('.local/repos')) {
     const row = res.locals.row
     if (active) throw problem(409, 'Wait for analysis to finish')
     if (req.body?.confirm !== row.url) throw problem(400, 'Confirm repository URL')
+    folder(row)
     await store.remove(row.id)
     jobs.delete(row.id)
     await rm(join(root, row.id), { recursive: true, force: true })

@@ -28,6 +28,29 @@ export function simulate({ graph, files }, input) {
     throw problem(400, 'Choose a compatible target.')
   if (['Rename export', 'Change signature'].includes(action) && !proposal)
     throw problem(400, 'Describe the proposed name or parameters.')
+  const declaration = files.find((f) => f.path === selected.file)
+  const checks = []
+  if (action === 'Rename export') {
+    if (!/^[a-zA-Z_$][\w$]*$/.test(proposal)) throw problem(400, 'Enter one identifier.')
+    if (declaration.exports.some((e) => e.name === proposal))
+      throw problem(400, 'This export name already exists.')
+  }
+  if (action === 'Change signature') {
+    const params = proposal === '()' ? [] : proposal.split(',').map((s) => s.trim())
+    if (params.some((p) => !/^[a-zA-Z_$][\w$]*$/.test(p)))
+      throw problem(400, 'Use comma-separated parameter names or () for no parameters.')
+    for (const f of files)
+      for (const c of f.calls || [])
+        if (c.to === target && c.arity !== params.length)
+          checks.push({
+            file: f.path,
+            line: c.line,
+            reason:
+              c.arity === undefined
+                ? 'Unknown argument count'
+                : c.arity + ' arguments for ' + params.length + ' proposed parameters',
+          })
+  }
   // Project calls onto the target file or caller file without mutating the stored graph.
   const edges = [...graph.edges]
   for (const e of graph.edges) {
@@ -41,14 +64,17 @@ export function simulate({ graph, files }, input) {
     if (expected === 'export' && e.to === target && e.file !== selected.file && e.file !== e.from)
       edges.push({ ...e, from: e.file })
   }
+  if (expected === 'package')
+    for (const f of files)
+      for (const c of f.calls || []) {
+        if (c.index !== undefined && f.imports[c.index].target === target)
+          edges.push({ ...c, to: target })
+      }
   if (expected === 'export')
     for (const f of files) {
       for (const i of f.imports || []) {
         if (i.target !== selected.file) continue
-        const names = files
-          .find((file) => file.path === i.target)
-          .exports.filter((e) => e.id === target)
-          .map((e) => e.name)
+        const names = declaration.exports.filter((e) => e.id === target).map((e) => e.name)
         if (
           i.bindings.some((b) => names.includes(b.name)) ||
           f.exports.some((e) => e.id === target)
@@ -88,6 +114,7 @@ export function simulate({ graph, files }, input) {
     action,
     target,
     proposal,
+    checks,
     direct,
     indirect,
     uncertain,

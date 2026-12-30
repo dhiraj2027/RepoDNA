@@ -21,3 +21,5 @@ Planned sequence follows the attached brief. Foundation → import → parser �
 8. (after 9681d29) Health dashboard and contributor metrics. 24 tests passed including hotspot, churn and concentration logic. Lint and build passed. Insights UI follows in documentation.
 
 9. (after c219a92) Consent-gated Gemini SDK, verified evidence links, Markdown and print output, Recharts activity. 27 tests, lint and build passed. Provider mocked only. No source was sent.
+
+10. (after 537f6e0) Clean install, migration and persistence on isolated PostgreSQL 17, live import of 537f6e0, audit (0 findings), lint, formatting, build, 33 Vitest and 5 Edge tests passed. 88.23% lines on server and shared code. Fixed navigation and caching, added arity and rename checks. Live Gemini not run.

@@ -77,6 +77,7 @@ export function References({ repo, node }) {
         {node.type} · {node.incoming} in / {node.outgoing} out
       </small>
       <h2>{node.name}</h2>
+      {node.params && <p>({node.params.join(', ')})</p>}
       {file && (
         <>
           <Link to={link(repo.id, 'code', node.file, node.line)}>

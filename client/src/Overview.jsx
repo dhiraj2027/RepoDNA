@@ -54,7 +54,7 @@ export default function Overview({ repo, files, symbols, graph, history, health,
         <h3>Most changed paths</h3>
         {churn.slice(0, 4).map(([path, count]) => (
           <p key={path}>
-            {path} · {count} commits
+            {path} · {count} {count === 1 ? 'commit' : 'commits'}
           </p>
         ))}
         <h2 className="mt-5">Recent commits</h2>

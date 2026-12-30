@@ -76,13 +76,18 @@ export function parseModule(file, code) {
     const binding = local && p.scope.getBinding(local)
     const from = declarations.get(p.getFunctionParent()?.node)?.id || file
     pending.push({
-      binding: binding?.path.node,
+      binding: binding?.constantViolations.length === 0 ? binding.path.node : undefined,
+      local,
       call: {
         from,
         kind,
         file,
         ...at(p.node),
         name: slice(n),
+        arity:
+          kind === 'call' && !p.node.arguments.some((a) => a.type === 'SpreadElement')
+            ? p.node.arguments.length
+            : undefined,
         member: member ? name(n.property) : undefined,
       },
     })
@@ -155,8 +160,16 @@ export function parseModule(file, code) {
           n.arguments[0]?.value,
           c.type === 'Import' ? 'dynamic' : 'require',
         )
-        if (p.parent.type === 'VariableDeclarator')
-          imported.set(p.parent, { index, name: 'default' })
+        if (p.parent.type === 'VariableDeclarator' && c.name === 'require') {
+          const names = new Map()
+          for (const prop of p.parent.id.properties || [])
+            if (prop.value?.type === 'Identifier') names.set(prop.value.name, name(prop.key))
+          imported.set(p.parent, {
+            index,
+            name: p.parent.id.type === 'Identifier' ? 'default' : undefined,
+            names,
+          })
+        }
       } else record(p, c, 'call')
     },
     JSXOpeningElement(p) {
@@ -164,7 +177,7 @@ export function parseModule(file, code) {
     },
   })
   // Bind references after visiting the entire file to include hoisted declarations.
-  for (const { binding, call, entry } of pending) {
+  for (const { binding, call, entry, local } of pending) {
     const id = declarations.get(binding)?.id
     const ref = imported.get(binding)
     if (call)
@@ -172,7 +185,11 @@ export function parseModule(file, code) {
         ...call,
         to: call.member ? undefined : id,
         index: ref?.index,
-        remote: call.member || ref?.name,
+        remote: call.member
+          ? ref?.name === '*' || ref?.names?.size === 0
+            ? call.member
+            : undefined
+          : ref?.names?.get(local) || ref?.name,
       })
     else exports.push({ ...entry, id, index: ref?.index, remote: ref?.name })
   }

@@ -40,6 +40,18 @@ export default function Impact({ repo, files, graph }) {
         a.inferred ? 'uncertain' : a.distance === 1 ? 'direct' : 'indirect',
       ]),
     )
+  // Focus on propagation paths, leaving a few unaffected nodes for comparison.
+  const visible = new Set([id, ...byId.keys()])
+  const context = graph.nodes
+    .filter((n) => !visible.has(n.id) && n.type === lookup.get(id)?.type)
+    .slice(0, 3)
+  const propagation = report
+    ? {
+        nodes: [...graph.nodes.filter((n) => visible.has(n.id)), ...context],
+        edges: report.affected.map((a) => ({ from: a.id, to: a.via, kind: a.kind })),
+        cycles: [],
+      }
+    : graph
   function path(a) {
     const labels = []
     while (a && labels.length < 30) {
@@ -130,7 +142,15 @@ export default function Impact({ repo, files, graph }) {
         </div>
       )}
       <div className="split">
-        <Graph graph={graph} mode="all" selected={id} impact={colors} />
+        <Graph
+          key={action + Boolean(report)}
+          graph={propagation}
+          mode={
+            report || action === actions[4] ? 'all' : action === actions[0] ? 'files' : 'functions'
+          }
+          selected={id}
+          impact={colors}
+        />
         <div className="panel pad overflow-auto max-h-[70vh]">
           <h2>{report ? report.action + ' · ' + lookup.get(id).name : 'How to read this graph'}</h2>
           <p>
@@ -138,6 +158,15 @@ export default function Impact({ repo, files, graph }) {
             are uncertain. The score adds 15 per direct and 5 per indirect node, capped at 100. It
             is not a probability.
           </p>
+          {report?.checks.map((c, i) => (
+            <Link
+              className="text-amber-300 block!"
+              key={i}
+              to={link(repo.id, 'code', c.file, c.line)}
+            >
+              {c.reason} · {c.file}:{c.line}
+            </Link>
+          ))}
           {report?.affected.length === 0 && <p>No known consumers.</p>}
           {report?.affected.slice(0, limit).map((a) => {
             const n = lookup.get(a.id)
