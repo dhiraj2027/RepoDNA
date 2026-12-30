@@ -12,6 +12,7 @@ import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/reac
 import { lazy, Suspense, useState } from 'react'
 import {
   Zap,
+  History,
   Dna,
   LayoutDashboard,
   Network,
@@ -31,6 +32,7 @@ const pages = [
   ['graph', 'Architecture', Network, lazy(() => import('./Explorer'))],
   ['code', 'Code explorer', CodeXml, lazy(() => import('./Code'))],
   ['impact', 'Impact simulator', Zap, lazy(() => import('./Impact'))],
+  ['history', 'Time machine', History, lazy(() => import('./Timeline'))],
 ]
 function Workspace() {
   const { id, page = 'overview' } = useParams()

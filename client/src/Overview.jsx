@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { link, title } from './api'
 import { ArrowUpRight } from 'lucide-react'
 const Graph = lazy(() => import('./Graph'))
-export default function Overview({ repo, files, symbols, graph }) {
+export default function Overview({ repo, files, symbols, graph, history }) {
   const languages = Object.entries(Object.groupBy(files, (f) => f.path.split('.').pop())).sort(
     (a, b) => b[1].length - a[1].length,
   )
@@ -47,6 +47,16 @@ export default function Overview({ repo, files, symbols, graph }) {
           ))}
         </section>
       </div>
+      <section className="panel pad">
+        <h2>Recent commits</h2>
+        {history.commits.slice(0, 4).map((c) => (
+          <Link className="row" key={c.hash} to={link(repo.id, 'history', c.hash)}>
+            <code>{c.hash.slice(0, 7)}</code>
+            {c.message}
+            <small className="ml-auto">{c.author}</small>
+          </Link>
+        ))}
+      </section>
     </>
   )
 }

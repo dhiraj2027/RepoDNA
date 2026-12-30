@@ -15,3 +15,5 @@ Planned sequence follows the attached brief. Foundation → import → parser �
 5. (after 3c6c94d) Import, overview, Cytoscape explorer and Monaco. 17 tests and Edge browser flow passed with lint and build. Fixed duplicate component keys. Lazy Monaco bundle exceeds Vite warning threshold.
 
 6. (after a3a4dfb) Five simulation types, reverse traversal, evidence, risk and reset. 22 tests, lint and build passed. Proposed signatures label scenarios, no runtime compatibility check. Browser regression pending.
+
+7. (after 03bb894) First-parent Git history, cached lazy snapshots, revision diff and playback. 23 tests passed including rename, deletion and limited history. Lint and build passed. Browser verification pending.

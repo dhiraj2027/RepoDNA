@@ -1,5 +1,6 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { analyze } from '../parser/analyze.js'
+import { history } from '../history.js'
 import { spawn } from 'node:child_process'
 import { fixture, retrieve, scan, git, gitEnv, gitOptions, limits, fail } from './git.js'
 const { dir, url, previous } = workerData
@@ -39,6 +40,8 @@ async function run() {
   if (previous === revision) return { cached: true }
   progress('Scanning files')
   const analysis = analyze(scan(dir, revision), progress)
+  progress('Analyzing Git history')
+  analysis.history = await history(dir)
   return { ...meta, revision, analysis }
 }
 try {

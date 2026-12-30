@@ -1,4 +1,5 @@
 import { simulate } from './impact.js'
+import { snapshotService } from './snapshots.js'
 import { Router } from 'express'
 import { EventEmitter } from 'node:events'
 import { promisify } from 'node:util'
@@ -168,6 +169,11 @@ export function repositories(db, root = resolve('.local/repos')) {
     res.json({ text: await source(res.locals.row, req.query.path) }),
   )
   router.post('/:id/simulate', (req, res) => res.json(simulate(res.locals.row.analysis, req.body)))
+  const snapshots = snapshotService(db, folder)
+  router.get('/:id/history', (_req, res) => res.json(res.locals.row.analysis.history))
+  router.get('/:id/commits/:hash', async (req, res) =>
+    res.json(await snapshots(res.locals.row, req.params.hash)),
+  )
   const api = Router()
   api.use('/repositories', router)
   return { api, cancel }
