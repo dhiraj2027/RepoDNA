@@ -1,0 +1,180 @@
+import { parse } from '@babel/parser'
+import babel from '@babel/traverse'
+const traverse = babel.default || babel
+const name = (n) => n?.name ?? n?.value
+const at = (node) => ({
+  line: node.loc.start.line,
+  column: node.loc.start.column + 1,
+  end: node.loc.end.line,
+})
+export function parseModule(file, code) {
+  const ast = parse(code, {
+    sourceType: 'unambiguous',
+    plugins: ['jsx', 'decorators-legacy'],
+    allowReturnOutsideFunction: true,
+  })
+  const imports = [],
+    exports = [],
+    symbols = [],
+    calls = []
+  const declarations = new Map(),
+    imported = new Map(),
+    pending = []
+  const slice = (n) => code.slice(n.start, n.end).slice(0, 90)
+  function declare(p) {
+    const n = p.node,
+      parent = p.parent
+    const label =
+      name(n.id) ||
+      name(n.key) ||
+      name(parent.id) ||
+      name(parent.key) ||
+      (parent.type === 'ExportDefaultDeclaration' ? 'default' : 'anonymous')
+    const owner = p.findParent((q) => declarations.has(q.node))
+    const scope = owner ? declarations.get(owner.node).name : 'module'
+    const type = p.isClass()
+      ? 'class'
+      : p.isMethod()
+        ? 'method'
+        : /^[A-Z]/.test(label)
+          ? 'component'
+          : 'function'
+    const id = [file, scope, label, n.start].join(':')
+    const item = {
+      id,
+      file,
+      name: label,
+      scope,
+      type,
+      ...at(n),
+      params: (n.params || []).map(slice),
+      complexity: 1,
+    }
+    if (
+      parent.type === 'CallExpression' &&
+      ['get', 'post', 'put', 'delete', 'patch'].includes(parent.callee.property?.name)
+    )
+      item.handler = true
+    symbols.push(item)
+    declarations.set(n, item)
+    if (parent.type === 'VariableDeclarator' && parent.id.type === 'Identifier')
+      declarations.set(parent, item)
+  }
+  function dependency(n, specifier, kind, bindings = []) {
+    const item = {
+      specifier: typeof specifier === 'string' ? specifier : null,
+      kind,
+      ...at(n),
+      bindings,
+    }
+    imports.push(item)
+    return imports.length - 1
+  }
+  function record(p, n, kind) {
+    const member = n.type === 'MemberExpression' && !n.computed
+    const local = name(member ? n.object : n)
+    const binding = local && p.scope.getBinding(local)
+    const from = declarations.get(p.getFunctionParent()?.node)?.id || file
+    pending.push({
+      binding: binding?.path.node,
+      call: {
+        from,
+        kind,
+        file,
+        ...at(p.node),
+        name: slice(n),
+        member: member ? name(n.property) : undefined,
+      },
+    })
+  }
+  function expose(p, n, label) {
+    const binding = n?.type === 'Identifier' ? p.scope.getBinding(n.name)?.path.node : n
+    pending.push({ binding, entry: { name: label, ...at(p.node) } })
+  }
+  traverse(ast, {
+    Function: declare,
+    Class: declare,
+    'IfStatement|ConditionalExpression|Loop|CatchClause|LogicalExpression|SwitchCase'(p) {
+      const owner = declarations.get(p.getFunctionParent()?.node)
+      if (owner && (!p.isSwitchCase() || p.node.test)) owner.complexity++
+    },
+    ImportDeclaration(p) {
+      const n = p.node
+      const bindings = n.specifiers.map((s) => ({
+        local: s.local.name,
+        name: name(s.imported) || (s.type === 'ImportDefaultSpecifier' ? 'default' : '*'),
+        unused: !p.scope.getBinding(s.local.name)?.referenced,
+      }))
+      const index = dependency(n, n.source.value, 'import', bindings)
+      n.specifiers.forEach((s, i) => imported.set(s, { index, name: bindings[i].name }))
+    },
+    ExportDefaultDeclaration(p) {
+      expose(p, p.node.declaration, 'default')
+    },
+    ExportNamedDeclaration(p) {
+      const n = p.node
+      if (n.source) {
+        const index = dependency(n, n.source.value, 're-export')
+        for (const s of n.specifiers)
+          exports.push({ name: name(s.exported), remote: name(s.local), index, ...at(n) })
+      } else {
+        if (n.declaration)
+          for (const [key, value] of Object.entries(
+            p.get('declaration').getOuterBindingIdentifiers(),
+          ))
+            expose(p, value, key)
+        for (const s of n.specifiers) expose(p, s.local, name(s.exported))
+      }
+    },
+    ExportAllDeclaration({ node: n }) {
+      exports.push({ name: '*', index: dependency(n, n.source.value, 're-export'), ...at(n) })
+    },
+    AssignmentExpression(p) {
+      const { left, right } = p.node
+      if (
+        left.type !== 'MemberExpression' ||
+        left.computed ||
+        p.scope.hasBinding('module') ||
+        p.scope.hasBinding('exports')
+      )
+        return
+      if (slice(left) === 'module.exports') {
+        expose(p, right, 'default')
+        if (right.type === 'ObjectExpression')
+          for (const prop of right.properties)
+            if (prop.key) expose(p, prop.value || prop, name(prop.key))
+      } else if (['exports', 'module.exports'].includes(slice(left.object)))
+        expose(p, right, name(left.property))
+    },
+    CallExpression(p) {
+      const n = p.node,
+        c = n.callee
+      if (c.type === 'Import' || (c.name === 'require' && !p.scope.hasBinding('require'))) {
+        const index = dependency(
+          n,
+          n.arguments[0]?.value,
+          c.type === 'Import' ? 'dynamic' : 'require',
+        )
+        if (p.parent.type === 'VariableDeclarator')
+          imported.set(p.parent, { index, name: 'default' })
+      } else record(p, c, 'call')
+    },
+    JSXOpeningElement(p) {
+      if (/^[A-Z]/.test(p.node.name.name)) record(p, p.node.name, 'render')
+    },
+  })
+  // Bind references after visiting the entire file to include hoisted declarations.
+  for (const { binding, call, entry } of pending) {
+    const id = declarations.get(binding)?.id
+    const ref = imported.get(binding)
+    if (call)
+      calls.push({
+        ...call,
+        to: call.member ? undefined : id,
+        index: ref?.index,
+        remote: call.member || ref?.name,
+      })
+    else exports.push({ ...entry, id, index: ref?.index, remote: ref?.name })
+  }
+  return { imports, exports, symbols, calls }
+}
