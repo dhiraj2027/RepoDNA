@@ -38,7 +38,7 @@ async function run() {
   } catch {
     fail('Empty repository.')
   }
-  if (previous === revision) return { cached: true }
+  if (previous === revision) return { cached: true, revision, ...meta }
   progress('Scanning files')
   const analysis = analyze(scan(dir, revision), progress)
   progress('Analyzing Git history')

@@ -7,7 +7,7 @@ import { promisify } from 'node:util'
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { Worker } from 'node:worker_threads'
-import { mkdir, mkdtemp, rename, rm, stat } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, rmdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import { problem, log } from './app.js'
@@ -19,7 +19,11 @@ export function repositories(db, root = resolve('.local/repos')) {
     router = Router(),
     jobs = new Map(),
     events = new EventEmitter()
-  let active
+  let active,
+    running,
+    closing = false,
+    deleting = false
+  const policy = JSON.stringify([limits.files, limits.file, limits.bytes, limits.history])
   const folder = (row) => {
     if (!/^[0-9a-f]{24}$/.test(row.id) || !/^[0-9a-f]{40,64}$/.test(row.revision))
       throw problem(409, 'Invalid cache identity')
@@ -42,6 +46,38 @@ export function repositories(db, root = resolve('.local/repos')) {
       throw problem(409, 'Source cache unavailable. Analyze again.')
     }
   }
+  const cleanup = (path) =>
+    rm(path, { recursive: true, force: true, maxRetries: 5 }).catch(() =>
+      log.warn('Cache cleanup failed'),
+    )
+  // Retain the last known good Git directory until the new analysis is durable.
+  async function publish(dir, row, old) {
+    const destination = folder(row),
+      parent = join(root, row.id)
+    const created = await mkdir(parent, { recursive: true })
+    const backup = dir + '-previous'
+    let prior = false,
+      installed = false
+    try {
+      try {
+        await rename(destination, backup)
+        prior = true
+      } catch (e) {
+        if (e.code !== 'ENOENT') throw e
+      }
+      await rename(dir, destination)
+      installed = true
+      await store.save(row)
+    } catch (e) {
+      if (installed) await cleanup(destination)
+      if (prior) await rename(backup, destination)
+      if (created) await rmdir(parent).catch(() => log.warn('Cache directory retained'))
+      throw e
+    }
+    snapshots.forget(row.id)
+    if (prior) await cleanup(backup)
+    if (old && old.revision !== row.revision) await cleanup(folder(old))
+  }
   async function analyze(job) {
     let dir, worker, timer, outcome
     const send = (stage, state = 'running') => {
@@ -54,9 +90,8 @@ export function repositories(db, root = resolve('.local/repos')) {
       await mkdir(root, { recursive: true })
       dir = await mkdtemp(join(root, 'import-'))
       const previous =
-        old?.version === version && (await stat(folder(old)).catch(() => false))
-          ? old.revision
-          : null
+        old?.version === version && old.analysis.cachePolicy === policy ? old.revision : null
+      if (job.cancelled) throw problem(409, 'Analysis cancelled')
       const result = await new Promise((resolve, reject) => {
         worker = new Worker(new URL('./repository/worker.js', import.meta.url), {
           workerData: { url: job.url, dir, previous },
@@ -70,29 +105,31 @@ export function repositories(db, root = resolve('.local/repos')) {
           worker.postMessage('stop')
           reject(problem(408, 'Analysis time limit reached'))
         }, limits.ms)
-        if (job.cancelled) job.stop()
+
         worker.on('message', (m) => {
           if (m.stage) send(m.stage)
           else if (m.error) reject(problem(422, m.error))
           else resolve(m.result)
         })
-        worker.on('error', reject)
+        worker.on('error', () =>
+          reject(problem(500, 'Analysis worker failed or exceeded memory limits.')),
+        )
         worker.on('exit', () => reject(problem(500, 'Analysis worker stopped')))
       })
       clearTimeout(timer)
       delete job.stop
       send('Saving results')
-      if (!result.cached) {
-        const row = { id: job.id, url: job.url, version, ...result }
-        await mkdir(join(root, row.id), { recursive: true })
-        if (!(await stat(folder(row)).catch(() => false))) {
-          await rename(dir, folder(row))
-          dir = null
-        }
-        await store.save(row)
-        if (old && old.revision !== row.revision)
-          await rm(folder(old), { force: true, recursive: true })
+      await snapshots.idle()
+      const { cached, ...metadata } = result
+      const row = {
+        id: job.id,
+        url: job.url,
+        version,
+        ...metadata,
+        analysis: cached ? old.analysis : { ...metadata.analysis, cachePolicy: policy },
       }
+      await publish(dir, row, old)
+      dir = null
       outcome = [result.cached ? 'Revision already analyzed' : 'Analysis completed', 'ready']
     } catch (e) {
       outcome = [
@@ -122,14 +159,15 @@ export function repositories(db, root = resolve('.local/repos')) {
   })
   router.post('/', (req, res) => {
     const url = z.object({ url: z.union([z.literal('demo'), urlSchema]) }).parse(req.body).url
-    if (active) throw problem(409, 'Analysis already running')
+    if (closing) throw problem(503, 'Server is shutting down')
+    if (active || deleting) throw problem(409, 'Repository operation already running')
     const id = createHash('sha256').update(url).digest('hex').slice(0, 24)
     const job = { id, url, stage: 'Validating repository', state: 'running' }
     active = job
     jobs.delete(id)
     jobs.set(id, job)
     if (jobs.size > 100) jobs.delete(jobs.keys().next().value)
-    void analyze(job)
+    running = analyze(job)
     res.status(202).json(job)
   })
   router.get('/:id/status', (req, res) => res.json(jobs.get(req.params.id) || { state: 'idle' }))
@@ -165,13 +203,20 @@ export function repositories(db, root = resolve('.local/repos')) {
   })
   router.delete('/:id', async (req, res) => {
     const row = res.locals.row
-    if (active) throw problem(409, 'Wait for analysis to finish')
+    if (active || deleting || closing) throw problem(409, 'Wait for analysis to finish')
     if (req.body?.confirm !== row.url) throw problem(400, 'Confirm repository URL')
     folder(row)
-    await store.remove(row.id)
-    jobs.delete(row.id)
-    await rm(join(root, row.id), { recursive: true, force: true })
-    res.sendStatus(204)
+    deleting = true
+    try {
+      await snapshots.idle()
+      await store.remove(row.id)
+      snapshots.forget(row.id)
+      jobs.delete(row.id)
+      await cleanup(join(root, row.id))
+      res.sendStatus(204)
+    } finally {
+      deleting = false
+    }
   })
   router.get('/:id', (_req, res) => res.json(res.locals.row))
   router.get('/:id/source', async (req, res) =>
@@ -180,9 +225,11 @@ export function repositories(db, root = resolve('.local/repos')) {
   router.post('/:id/simulate', (req, res) => res.json(simulate(res.locals.row.analysis, req.body)))
   const snapshots = snapshotService(db, folder)
   router.get('/:id/history', (_req, res) => res.json(res.locals.row.analysis.history))
-  router.get('/:id/commits/:hash', async (req, res) =>
-    res.json(await snapshots(res.locals.row, req.params.hash)),
-  )
+  router.get('/:id/commits/:hash', async (req, res) => {
+    if (deleting || closing || active?.stage === 'Saving results')
+      throw problem(409, 'Repository is changing. Retry shortly.')
+    res.json(await snapshots(res.locals.row, req.params.hash))
+  })
   for (const key of ['health', 'contributors', 'graph', 'files', 'symbols'])
     router.get('/:id/' + key, (_req, res) => res.json(res.locals.row.analysis[key]))
   router.get('/:id/assistant', (_req, res) => res.json({ configured: configured() }))
@@ -194,5 +241,10 @@ export function repositories(db, root = resolve('.local/repos')) {
   )
   const api = Router()
   api.use('/repositories', router)
-  return { api, cancel }
+  async function close() {
+    closing = true
+    cancel()
+    await Promise.all([running, snapshots.idle()])
+  }
+  return { api, cancel, close }
 }

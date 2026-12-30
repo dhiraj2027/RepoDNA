@@ -25,7 +25,10 @@ export function storage(db) {
           })),
     async save(row) {
       if (db) await db.repository.upsert({ where: { id: row.id }, create: row, update: row })
-      else data.set(row.id, row)
+      else {
+        data.delete(row.id)
+        data.set(row.id, row)
+      }
     },
     async remove(id) {
       if (db) await db.repository.delete({ where: { id } })
