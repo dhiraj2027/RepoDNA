@@ -8,6 +8,12 @@ export function problem(status, message) {
 }
 export function createApp(routes = express.Router()) {
   const app = express()
+  const allowedOrigins = new Set(
+    (process.env.REPODNA_E2E === '1' ? [5174, 4311] : [5173, 4310]).flatMap((port) => [
+      'http://localhost:' + port,
+      'http://127.0.0.1:' + port,
+    ]),
+  )
   app.disable('x-powered-by')
   app.use((req, res, next) => {
     res.on('finish', () =>
@@ -16,7 +22,7 @@ export function createApp(routes = express.Router()) {
     const origin = req.get('origin')
     if (
       !/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(req.get('host') || '') ||
-      (origin && !/^http:\/\/(localhost|127\.0\.0\.1):(5173|4310)$/.test(origin)) ||
+      (origin && !allowedOrigins.has(origin)) ||
       req.get('sec-fetch-site') === 'cross-site'
     )
       return next(problem(403, 'Local requests only'))
