@@ -11,3 +11,5 @@ Planned sequence follows the attached brief. Foundation → import → parser �
 3. (after f3d45e4) Babel parsing, lexical bindings, exports, aliases, imports and calls with locations. 13 tests, lint and build passed. Dynamic dispatch remains uncertain.
 
 4. (after 73415a3) Shared iterative graph algorithms and degree metrics. 17 tests including a 30,000-node chain, lint and build passed. Coverage pending.
+
+5. (after 3c6c94d) Import, overview, Cytoscape explorer and Monaco. 17 tests and Edge browser flow passed with lint and build. Fixed duplicate component keys. Lazy Monaco bundle exceeds Vite warning threshold.
