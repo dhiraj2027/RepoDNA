@@ -110,7 +110,9 @@ export function analyze({ files, texts, warnings }, progress = () => {}, cache =
   }
   for (const file of modules.values()) {
     for (const e of file.exports) if (!e.id && e.remote) e.id = lookup(file.path, e.name)
-    for (const call of file.calls)
+    for (const item of file.imports)
+      for (const b of item.bindings) b.id = b.name === '*' ? undefined : lookup(item.target, b.name)
+    for (const call of [...file.calls, ...file.references])
       if (call.index !== undefined) call.to = lookup(file.imports[call.index].target, call.remote)
   }
   progress('Building dependency graph')

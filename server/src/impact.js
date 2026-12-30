@@ -51,50 +51,70 @@ export function simulate({ graph, files }, input) {
                 : c.arity + ' arguments for ' + params.length + ' proposed parameters',
           })
   }
-  // Project calls onto the target file or caller file without mutating the stored graph.
-  const edges = [...graph.edges]
+  // A changed export propagates through symbol relationships. Following every
+  // file import here would include consumers of unrelated exports.
+  const edges = []
   for (const e of graph.edges) {
-    if (
-      expected === 'file' &&
-      nodes.get(e.to)?.file === target &&
-      e.file !== target &&
-      e.to !== target
-    )
+    if (expected === 'file' && e.file === target) continue
+    if (expected === 'export') {
+      if (nodes.get(e.to)?.type === 'file') continue
+      if (action !== 'Change signature' && e.to === target && e.file === selected.file) continue
+      if (e.file !== nodes.get(e.to)?.file && e.file !== e.from) edges.push({ ...e, from: e.file })
+    }
+    edges.push(e)
+    if (expected === 'file' && nodes.get(e.to)?.file === target && e.to !== target)
       edges.push({ ...e, to: target })
-    if (expected === 'export' && e.to === target && e.file !== selected.file && e.file !== e.from)
-      edges.push({ ...e, from: e.file })
   }
-  if (expected === 'package')
-    for (const f of files)
-      for (const c of f.calls || []) {
+  for (const f of files) {
+    if (expected === 'package') {
+      for (const c of [...(f.calls || []), ...(f.references || [])]) {
         if (c.index !== undefined && f.imports[c.index].target === target)
           edges.push({ ...c, to: target })
       }
-  if (expected === 'export')
-    for (const f of files) {
-      for (const i of f.imports || []) {
-        if (i.target !== selected.file) continue
-        const names = declaration.exports.filter((e) => e.id === target).map((e) => e.name)
-        if (
-          i.bindings.some((b) => names.includes(b.name)) ||
-          f.exports.some((e) => e.id === target)
-        )
-          edges.push({ from: f.path, to: target, file: f.path, line: i.line, kind: i.kind })
-      }
     }
+    if (expected !== 'export') continue
+    for (const item of f.imports || [])
+      for (const b of item.bindings)
+        if (b.id)
+          edges.push({ from: f.path, to: b.id, file: f.path, line: item.line, kind: item.kind })
+    for (const e of f.exports || []) {
+      if (e.index === undefined) continue
+      const reexport = f.imports[e.index]
+      const star =
+        e.name === '*' &&
+        reexport.target === selected.file &&
+        declaration.exports.some(
+          (x) =>
+            x.id === target && x.name !== 'default' && !f.exports.some((y) => y.name === x.name),
+        )
+      if (e.id || star)
+        edges.push({
+          from: f.path,
+          to: e.id || target,
+          file: f.path,
+          line: e.line,
+          kind: 're-export',
+        })
+    }
+  }
   const evidence = new Map(edges.map((e) => [JSON.stringify([e.from, e.to]), e]))
   const { reverse } = adjacency(nodes.keys(), edges)
   const { distance, parent } = bfs(reverse, target)
-  const affected = []
+  const affected = [],
+    uncertainNodes = new Set()
   let direct = 0,
     uncertain = 0
   for (const [id, steps] of distance) {
     if (!steps) continue
     const e = evidence.get(JSON.stringify([id, parent.get(id)]))
     const inferred =
+      uncertainNodes.has(parent.get(id)) ||
       e.kind === 'dynamic' ||
       (action === 'Change signature' && !['call', 'render'].includes(e.kind))
-    if (inferred) uncertain++
+    if (inferred) {
+      uncertainNodes.add(id)
+      uncertain++
+    }
     if (steps === 1) direct++
     const n = nodes.get(id)
     affected.push({

@@ -16,7 +16,8 @@ export function parseModule(file, code) {
   const imports = [],
     exports = [],
     symbols = [],
-    calls = []
+    calls = [],
+    references = []
   const declarations = new Map(),
     imported = new Map(),
     pending = []
@@ -183,6 +184,7 @@ export function parseModule(file, code) {
           const names = new Map()
           for (const prop of p.parent.id.properties || [])
             if (prop.value?.type === 'Identifier') names.set(prop.value.name, name(prop.key))
+          imports[index].bindings = Array.from(names, ([local, name]) => ({ local, name }))
           imported.set(p.parent, {
             index,
             name: p.parent.id.type === 'Identifier' ? 'default' : undefined,
@@ -190,6 +192,19 @@ export function parseModule(file, code) {
           })
         }
       } else record(p, c, 'call')
+    },
+    ReferencedIdentifier(p) {
+      // Include callbacks passed by value, keeping them distinct from invocations.
+      if (
+        !p.isIdentifier() ||
+        p.parent.callee === p.node ||
+        p.parent.type.startsWith('Export') ||
+        p.parent.object === p.node
+      )
+        return
+      const binding = p.scope.getBinding(p.node.name)
+      if (binding?.kind === 'module' || binding?.path.node.init?.callee?.name === 'require')
+        record(p, p.node, 'reference')
     },
     JSXOpeningElement(p) {
       if (p.node.name.type === 'JSXMemberExpression' || /^[A-Z]/.test(p.node.name.name))
@@ -201,7 +216,7 @@ export function parseModule(file, code) {
     const id = declarations.get(binding)?.id
     const ref = imported.get(binding)
     if (call)
-      calls.push({
+      (call.kind === 'reference' ? references : calls).push({
         ...call,
         to: call.member ? undefined : id,
         index: ref?.index,
@@ -213,5 +228,5 @@ export function parseModule(file, code) {
       })
     else exports.push({ ...entry, id, index: ref?.index, remote: ref?.name })
   }
-  return { imports, exports, symbols, calls }
+  return { imports, exports, symbols, calls, references }
 }

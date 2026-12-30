@@ -107,7 +107,8 @@ export function buildGraph({ files, symbols }) {
         if (i.category === 'external') packages.add(i.target)
         add(file.path, i.target, i.kind, file.path, i.line)
       }
-    for (const c of file.calls || []) if (c.to) add(c.from, c.to, c.kind, file.path, c.line)
+    for (const c of [...(file.calls || []), ...(file.references || [])])
+      if (c.to) add(c.from, c.to, c.kind, file.path, c.line)
   }
   for (const id of packages)
     nodes.push({ id, name: id.slice(4).replace(/\/$/, ''), type: 'package' })
