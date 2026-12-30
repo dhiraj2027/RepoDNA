@@ -1,3 +1,4 @@
+import { simulate } from './impact.js'
 import { Router } from 'express'
 import { EventEmitter } from 'node:events'
 import { promisify } from 'node:util'
@@ -166,6 +167,7 @@ export function repositories(db, root = resolve('.local/repos')) {
   router.get('/:id/source', async (req, res) =>
     res.json({ text: await source(res.locals.row, req.query.path) }),
   )
+  router.post('/:id/simulate', (req, res) => res.json(simulate(res.locals.row.analysis, req.body)))
   const api = Router()
   api.use('/repositories', router)
   return { api, cancel }

@@ -102,6 +102,7 @@ export default function Code({ repo, files, graph, symbols }) {
             ))}
           </select>
           <Link to={link(repo.id, 'graph', file.path)}>Open graph</Link>
+          <Link to={link(repo.id, 'impact', file.path)}>Simulate impact</Link>
         </div>
         {error ? (
           <p role="alert">{error.message}</p>
