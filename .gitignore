@@ -1,0 +1,11 @@
+node_modules/
+.runtime/
+.local/
+.env*
+!.env.example
+dist/
+coverage/
+playwright-report/
+test-results/
+*.log
+*.tmp

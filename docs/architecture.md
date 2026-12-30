@@ -1,0 +1,5 @@
+# Architecture and acceptance
+
+A single-user loopback application for bounded public JavaScript projects. A Vite React client uses a versioned Express API with progress events. A bounded worker scans immutable Git blobs and parses them without checkout or execution. Babel collects scoped declarations and references. Graphs and reports derive from those facts. PostgreSQL via Prisma stores revision-specific JSON analysis, with disposable in-memory mode for demos. Local bare Git cache supplies source and on-demand history. Optional Gemini gets bounded evidence only with consent.
+
+Acceptance requires a deterministic multi-commit fixture to pass import, inspection, simulation, history comparison, health and Markdown export without network or keys. Verify algorithms against deep and cyclic graphs, exercise API failure paths, migrations on isolated PostgreSQL and browser flows at four widths. Report coverage, limits, benchmarks and unverified live services. No private access, deployment, remote creation or push.
