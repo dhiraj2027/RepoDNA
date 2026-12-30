@@ -67,7 +67,7 @@ export function repositories(db, root = resolve('.local/repos')) {
       }
       await rename(dir, destination)
       installed = true
-      await store.save(row)
+      await store.save(row, old)
     } catch (e) {
       if (installed) await cleanup(destination)
       if (prior) await rename(backup, destination)
@@ -153,9 +153,9 @@ export function repositories(db, root = resolve('.local/repos')) {
       .number()
       .int()
       .min(1)
-      .parse(req.query.page || 1)
-    const rows = await store.list()
-    res.json({ items: rows.slice((page - 1) * 20, page * 20), total: rows.length })
+      .max(100000000)
+      .parse(req.query.page ?? 1)
+    res.json(await store.list(page))
   })
   router.post('/', (req, res) => {
     const url = z.object({ url: z.union([z.literal('demo'), urlSchema]) }).parse(req.body).url

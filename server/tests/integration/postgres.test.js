@@ -24,6 +24,7 @@ it.skipIf(!url)(
     try {
       await store.save(row)
       await store.save(row)
+      expect((await store.list(1)).items[0].id).toBe(id)
       expect((await store.get(id)).analysis).toEqual(row.analysis)
       await expect(
         db.repository.create({ data: { ...row, id: randomUUID() } }),
@@ -31,6 +32,23 @@ it.skipIf(!url)(
       const data = { repositoryId: id, revision: '123', version: 1, data: {} }
       await db.snapshot.create({ data })
       await expect(db.snapshot.create({ data })).rejects.toMatchObject({ code: 'P2002' })
+      const history = { commits: [{ hash: data.revision }] }
+      const updated = { ...row, analysis: { ...row.analysis, history } }
+      await store.save(updated, row)
+      expect(await db.snapshot.count({ where: { repositoryId: id } })).toBe(1)
+      const changed = { ...updated, analysis: { ...updated.analysis, cachePolicy: 'changed' } }
+      await store.save(changed, updated)
+      expect(await db.snapshot.count({ where: { repositoryId: id } })).toBe(0)
+      await db.snapshot.create({ data })
+      await store.save(
+        {
+          ...changed,
+          analysis: { ...changed.analysis, history: { commits: [{ hash: 'other' }] } },
+        },
+        changed,
+      )
+      expect(await db.snapshot.count({ where: { repositoryId: id } })).toBe(0)
+      await db.snapshot.create({ data })
       await store.remove(id)
       expect(await db.snapshot.count({ where: { repositoryId: id } })).toBe(0)
       await expect(db.snapshot.create({ data })).rejects.toMatchObject({ code: 'P2003' })
