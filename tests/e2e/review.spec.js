@@ -37,6 +37,34 @@ test('graph mode, visibility and selected symbol survive navigation', async ({ p
   await expect(page.locator('.inspector h2')).toHaveText('total')
   await expect(page.locator('.graph .canvas canvas')).toHaveCount(3)
 })
+test('graph filters, path changes and viewport controls stay in sync', async ({ page }) => {
+  await visit(page, 'Architecture')
+  await page.getByLabel('Search nodes').fill('cart.js')
+  await page.getByRole('button', { name: 'cart.js', exact: true }).click()
+  await page.getByLabel('Search nodes').clear()
+  const path = page.getByLabel('Shortest path')
+  await path.selectOption('lib/format.js')
+  await page.getByRole('button', { name: 'format.js', exact: true }).click()
+  await expect.soft(path).toHaveValue('', { timeout: 1300 })
+  await expect(page.locator('.legend')).not.toContainText('No path')
+  await page.getByRole('button', { name: 'cart.js', exact: true }).click()
+  await expect.soft(path).toHaveValue('', { timeout: 1300 })
+  await page.getByLabel('Highlight').selectOption('cycle')
+  await expect(page.locator('.legend')).toContainText('cycle')
+  await page.getByLabel('Edge type').selectOption('import')
+  for (const name of ['Zoom in', 'Zoom out', 'Fit', 'Reset layout', 'Full screen']) {
+    await page.getByRole('button', { name, exact: true }).click()
+  }
+  await expect(page.locator('.graph:fullscreen')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Full screen' }).click()
+  await expect(page.locator('.graph:fullscreen')).toHaveCount(0)
+  await page.getByLabel('Node type').selectOption('package')
+  await expect(page.locator('.legend')).toContainText('2 shown')
+  await expect(page.getByLabel('Packages')).toBeChecked()
+  await page.getByLabel('Packages').uncheck()
+  await expect(page.getByLabel('Node type')).toHaveValue('', { timeout: 1300 })
+  await expect(page.locator('.legend')).toContainText('10 shown')
+})
 test('same-line nested symbols retain their identity and the editor opens the correct source', async ({
   page,
 }) => {
@@ -50,6 +78,8 @@ test('same-line nested symbols retain their identity and the editor opens the co
   await expect(jump.locator('option:checked')).toHaveText('anonymous · L3')
   await jump.selectOption({ label: 'total · L4' })
   await expect(page.locator('.monaco-editor .highlight').first()).toBeVisible()
+  await expect(page.locator('.inspector h2')).toHaveText('total')
+  await expect(page.locator('.inspector')).toContainText('ui/Cart.jsx:3')
   await page.getByText('Open graph').click()
   await expect(page.locator('.inspector h2')).toHaveText('total')
 })

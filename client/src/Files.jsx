@@ -70,6 +70,7 @@ export function Files({ nodes, selected, onSelect, onFold }) {
 }
 export function References({ repo, node }) {
   const { files, graph } = repo.analysis
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]))
   const file = files.find((f) => f.path === node.file)
   return (
     <div className="refs">
@@ -110,9 +111,7 @@ export function References({ repo, node }) {
             .filter((e) => e[side] === node.id)
             .map((e, i) => (
               <Link key={i} to={link(repo.id, 'code', e.file, e.line)}>
-                {e.kind} ·{' '}
-                {graph.nodes.find((n) => n.id === e[side === 'from' ? 'to' : 'from'])?.name} ·{' '}
-                {e.file}:{e.line}
+                {e.kind} · {byId.get(e[side === 'from' ? 'to' : 'from'])?.name} · {e.file}:{e.line}
               </Link>
             ))}
         </div>

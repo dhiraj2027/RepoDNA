@@ -39,7 +39,7 @@ function Viewer({ text, line, end, file }) {
       },
     ])
     return () => marks.clear()
-  }, [line, end, text])
+  }, [line, end, text, file])
   async function copy() {
     const value = ref.current.getModel().getValueInRange(ref.current.getSelection())
     if (!value) return set('Select code first')
@@ -123,7 +123,10 @@ export default function Code({ repo, files, graph, symbols }) {
         )}
       </section>
       <section className="panel pad inspector">
-        <References repo={repo} node={graph.nodes.find((n) => n.id === file.path)} />
+        <References
+          repo={repo}
+          node={graph.nodes.find((n) => n.id === (symbol?.id || file.path))}
+        />
       </section>
     </div>
   )

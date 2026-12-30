@@ -48,6 +48,15 @@ export default function Graph({
     [type, setType] = useState(''),
     [end, setEnd] = useState('')
   const { nodes, edges, cycles } = graph
+  // A destination no longer present in the menu must not remain active.
+  useEffect(() => {
+    if (
+      end &&
+      (selected === end ||
+        !nodes.some((n) => n.id === end && (mode !== 'files' || external || n.type !== 'package')))
+    )
+      setEnd('')
+  }, [end, selected, nodes, mode, external])
   const { elements, count, noPath } = useMemo(() => {
     const choices = nodes.filter(
       (n) =>
@@ -192,12 +201,22 @@ export default function Graph({
               <input
                 type="checkbox"
                 checked={external}
-                onChange={(e) => setExternal(e.target.checked)}
+                onChange={(e) => {
+                  setExternal(e.target.checked)
+                  if (!e.target.checked && type === 'package') setType('')
+                }}
               />{' '}
               Packages
             </label>
           )}
-          <select aria-label="Node type" value={type} onChange={(e) => setType(e.target.value)}>
+          <select
+            aria-label="Node type"
+            value={type}
+            onChange={(e) => {
+              setType(e.target.value)
+              if (e.target.value === 'package') setExternal(true)
+            }}
+          >
             <option value="">All nodes</option>
             {[...new Set(nodes.map((n) => n.type))]
               .filter(
