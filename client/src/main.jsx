@@ -14,6 +14,8 @@ import {
   Zap,
   History,
   Activity,
+  Sparkles,
+  NotebookText,
   Dna,
   LayoutDashboard,
   Network,
@@ -35,6 +37,8 @@ const pages = [
   ['impact', 'Impact simulator', Zap, lazy(() => import('./Impact'))],
   ['history', 'Time machine', History, lazy(() => import('./Timeline'))],
   ['health', 'Code health', Activity, lazy(() => import('./Health'))],
+  ['assistant', 'AI assistant', Sparkles, lazy(() => import('./Assistant'))],
+  ['docs', 'Documentation', NotebookText, lazy(() => import('./Docs'))],
 ]
 function Workspace() {
   const { id, page = 'overview' } = useParams()

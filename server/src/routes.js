@@ -1,5 +1,6 @@
 import { simulate } from './impact.js'
 import { snapshotService } from './snapshots.js'
+import { ask, configured, documentation } from './reports.js'
 import { Router } from 'express'
 import { EventEmitter } from 'node:events'
 import { promisify } from 'node:util'
@@ -176,6 +177,13 @@ export function repositories(db, root = resolve('.local/repos')) {
   )
   for (const key of ['health', 'contributors', 'graph', 'files', 'symbols'])
     router.get('/:id/' + key, (_req, res) => res.json(res.locals.row.analysis[key]))
+  router.get('/:id/assistant', (_req, res) => res.json({ configured: configured() }))
+  router.post('/:id/assistant', async (req, res) =>
+    res.json(await ask(res.locals.row, req.body, source)),
+  )
+  router.get('/:id/documentation', (_req, res) =>
+    res.json({ markdown: documentation(res.locals.row) }),
+  )
   const api = Router()
   api.use('/repositories', router)
   return { api, cancel }

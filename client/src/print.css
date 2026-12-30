@@ -1,0 +1,26 @@
+@media print {
+  header,
+  aside,
+  .tools,
+  .crumb,
+  .warn {
+    display: none !important;
+  }
+  .workspace,
+  .workspace main,
+  .panel,
+  body,
+  :root,
+  p,
+  small {
+    background: white !important;
+    color: black !important;
+    display: block;
+    border: none;
+    overflow: visible;
+  }
+  pre {
+    font-size: 10pt;
+    white-space: pre-wrap;
+  }
+}
