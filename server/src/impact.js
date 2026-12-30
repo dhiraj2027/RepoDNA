@@ -97,7 +97,14 @@ export function simulate({ graph, files }, input) {
         })
     }
   }
-  const evidence = new Map(edges.map((e) => [JSON.stringify([e.from, e.to]), e]))
+  // Prefer actual invocations to binding records and static links to dynamic ones.
+  const evidence = new Map()
+  const strength = (kind) => (kind === 'dynamic' ? 0 : ['call', 'render'].includes(kind) ? 2 : 1)
+  for (const e of edges) {
+    const key = JSON.stringify([e.from, e.to])
+    const prior = evidence.get(key)
+    if (!prior || strength(e.kind) > strength(prior.kind)) evidence.set(key, e)
+  }
   const { reverse } = adjacency(nodes.keys(), edges)
   const { distance, parent } = bfs(reverse, target)
   const affected = [],

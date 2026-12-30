@@ -75,8 +75,8 @@ export function parseModule(file, code) {
   function record(p, n, kind) {
     const member =
       ['MemberExpression', 'OptionalMemberExpression', 'JSXMemberExpression'].includes(n.type) &&
-      !n.computed
-    const local = name(member ? n.object : n)
+      (!n.computed || n.property.type === 'StringLiteral')
+    const local = (member ? n.object : n).name
     const binding = local && p.scope.getBinding(local)
     const from = declarations.get(p.getFunctionParent()?.node)?.id || file
     pending.push({
@@ -193,6 +193,19 @@ export function parseModule(file, code) {
         }
       } else record(p, c, 'call')
     },
+    NewExpression(p) {
+      record(p, p.node.callee, 'call')
+    },
+    'MemberExpression|OptionalMemberExpression'(p) {
+      if (p.parent.callee === p.node || p.parent.left === p.node || !p.get('object').isIdentifier())
+        return
+      const binding = p.scope.getBinding(p.node.object.name)
+      if (
+        binding?.path.isImportNamespaceSpecifier() ||
+        binding?.path.node.init?.callee?.name === 'require'
+      )
+        record(p, p.node, 'reference')
+    },
     ReferencedIdentifier(p) {
       // Include callbacks passed by value, keeping them distinct from invocations.
       if (
@@ -203,7 +216,14 @@ export function parseModule(file, code) {
       )
         return
       const binding = p.scope.getBinding(p.node.name)
-      if (binding?.kind === 'module' || binding?.path.node.init?.callee?.name === 'require')
+      if (
+        binding?.kind === 'module' ||
+        binding?.path.node.init?.callee?.name === 'require' ||
+        binding?.path.isFunctionDeclaration() ||
+        binding?.path.isClassDeclaration() ||
+        (binding?.path.isVariableDeclarator() &&
+          (binding.path.get('init').isFunction() || binding.path.get('init').isClassExpression()))
+      )
         record(p, p.node, 'reference')
     },
     JSXOpeningElement(p) {
