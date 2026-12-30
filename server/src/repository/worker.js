@@ -1,5 +1,6 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { analyze } from '../parser/analyze.js'
+import { insights } from '../insights.js'
 import { history } from '../history.js'
 import { spawn } from 'node:child_process'
 import { fixture, retrieve, scan, git, gitEnv, gitOptions, limits, fail } from './git.js'
@@ -42,6 +43,8 @@ async function run() {
   const analysis = analyze(scan(dir, revision), progress)
   progress('Analyzing Git history')
   analysis.history = await history(dir)
+  progress('Calculating metrics')
+  Object.assign(analysis, insights(analysis))
   return { ...meta, revision, analysis }
 }
 try {

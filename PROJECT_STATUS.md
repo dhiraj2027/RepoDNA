@@ -17,3 +17,5 @@ Planned sequence follows the attached brief. Foundation → import → parser �
 6. (after a3a4dfb) Five simulation types, reverse traversal, evidence, risk and reset. 22 tests, lint and build passed. Proposed signatures label scenarios, no runtime compatibility check. Browser regression pending.
 
 7. (after 03bb894) First-parent Git history, cached lazy snapshots, revision diff and playback. 23 tests passed including rename, deletion and limited history. Lint and build passed. Browser verification pending.
+
+8. (after 9681d29) Health dashboard and contributor metrics. 24 tests passed including hotspot, churn and concentration logic. Lint and build passed. Insights UI follows in documentation.

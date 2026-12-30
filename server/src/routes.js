@@ -174,6 +174,8 @@ export function repositories(db, root = resolve('.local/repos')) {
   router.get('/:id/commits/:hash', async (req, res) =>
     res.json(await snapshots(res.locals.row, req.params.hash)),
   )
+  for (const key of ['health', 'contributors', 'graph', 'files', 'symbols'])
+    router.get('/:id/' + key, (_req, res) => res.json(res.locals.row.analysis[key]))
   const api = Router()
   api.use('/repositories', router)
   return { api, cancel }

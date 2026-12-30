@@ -13,6 +13,7 @@ import { lazy, Suspense, useState } from 'react'
 import {
   Zap,
   History,
+  Activity,
   Dna,
   LayoutDashboard,
   Network,
@@ -33,6 +34,7 @@ const pages = [
   ['code', 'Code explorer', CodeXml, lazy(() => import('./Code'))],
   ['impact', 'Impact simulator', Zap, lazy(() => import('./Impact'))],
   ['history', 'Time machine', History, lazy(() => import('./Timeline'))],
+  ['health', 'Code health', Activity, lazy(() => import('./Health'))],
 ]
 function Workspace() {
   const { id, page = 'overview' } = useParams()
