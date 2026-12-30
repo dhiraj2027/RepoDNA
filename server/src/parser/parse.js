@@ -24,12 +24,13 @@ export function parseModule(file, code) {
   function declare(p) {
     const n = p.node,
       parent = p.parent
-    const label =
+    const label = String(
       name(n.id) ||
-      name(n.key) ||
-      name(parent.id) ||
-      name(parent.key) ||
-      (parent.type === 'ExportDefaultDeclaration' ? 'default' : 'anonymous')
+        name(n.key) ||
+        name(parent.id) ||
+        name(parent.key) ||
+        (parent.type === 'ExportDefaultDeclaration' ? 'default' : 'anonymous'),
+    )
     const owner = p.findParent((q) => declarations.has(q.node))
     const scope = owner ? declarations.get(owner.node).name : 'module'
     const type = p.isClass()
@@ -71,7 +72,9 @@ export function parseModule(file, code) {
     return imports.length - 1
   }
   function record(p, n, kind) {
-    const member = n.type === 'MemberExpression' && !n.computed
+    const member =
+      ['MemberExpression', 'OptionalMemberExpression', 'JSXMemberExpression'].includes(n.type) &&
+      !n.computed
     const local = name(member ? n.object : n)
     const binding = local && p.scope.getBinding(local)
     const from = declarations.get(p.getFunctionParent()?.node)?.id || file
@@ -93,7 +96,12 @@ export function parseModule(file, code) {
     })
   }
   function expose(p, n, label) {
-    const binding = n?.type === 'Identifier' ? p.scope.getBinding(n.name)?.path.node : n
+    const lexical = n?.type === 'Identifier' ? p.scope.getBinding(n.name) : null
+    const binding = lexical
+      ? lexical.constantViolations.length
+        ? undefined
+        : lexical.path.node
+      : n
     pending.push({ binding, entry: { name: label, ...at(p.node) } })
   }
   traverse(ast, {
@@ -136,28 +144,39 @@ export function parseModule(file, code) {
     },
     AssignmentExpression(p) {
       const { left, right } = p.node
-      if (
-        left.type !== 'MemberExpression' ||
-        left.computed ||
-        p.scope.hasBinding('module') ||
-        p.scope.hasBinding('exports')
-      )
-        return
-      if (slice(left) === 'module.exports') {
+      if (left.type !== 'MemberExpression' || p.node.operator !== '=') return
+      const key = (m) =>
+        m.computed
+          ? m.property.type === 'StringLiteral'
+            ? m.property.value
+            : undefined
+          : m.property.name
+      const moduleExports = (m) =>
+        m.type === 'MemberExpression' &&
+        m.object.name === 'module' &&
+        !p.scope.hasBinding('module') &&
+        key(m) === 'exports'
+      if (moduleExports(left)) {
         expose(p, right, 'default')
         if (right.type === 'ObjectExpression')
           for (const prop of right.properties)
             if (prop.key) expose(p, prop.value || prop, name(prop.key))
-      } else if (['exports', 'module.exports'].includes(slice(left.object)))
-        expose(p, right, name(left.property))
+      } else if (
+        key(left) !== undefined &&
+        (moduleExports(left.object) ||
+          (left.object.name === 'exports' && !p.scope.hasBinding('exports')))
+      )
+        expose(p, right, key(left))
     },
-    CallExpression(p) {
+    'CallExpression|OptionalCallExpression'(p) {
       const n = p.node,
         c = n.callee
       if (c.type === 'Import' || (c.name === 'require' && !p.scope.hasBinding('require'))) {
         const index = dependency(
           n,
-          n.arguments[0]?.value,
+          n.arguments[0]?.type === 'TemplateLiteral' && !n.arguments[0].expressions.length
+            ? n.arguments[0].quasis[0].value.cooked
+            : n.arguments[0]?.value,
           c.type === 'Import' ? 'dynamic' : 'require',
         )
         if (p.parent.type === 'VariableDeclarator' && c.name === 'require') {
@@ -173,7 +192,8 @@ export function parseModule(file, code) {
       } else record(p, c, 'call')
     },
     JSXOpeningElement(p) {
-      if (/^[A-Z]/.test(p.node.name.name)) record(p, p.node.name, 'render')
+      if (p.node.name.type === 'JSXMemberExpression' || /^[A-Z]/.test(p.node.name.name))
+        record(p, p.node.name, 'render')
     },
   })
   // Bind references after visiting the entire file to include hoisted declarations.

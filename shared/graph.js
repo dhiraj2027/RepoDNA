@@ -109,7 +109,8 @@ export function buildGraph({ files, symbols }) {
       }
     for (const c of file.calls || []) if (c.to) add(c.from, c.to, c.kind, file.path, c.line)
   }
-  for (const id of packages) nodes.push({ id, name: id.slice(4), type: 'package' })
+  for (const id of packages)
+    nodes.push({ id, name: id.slice(4).replace(/\/$/, ''), type: 'package' })
   const graph = adjacency(
     nodes.map((n) => n.id),
     edges,

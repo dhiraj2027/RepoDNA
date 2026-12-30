@@ -9,7 +9,10 @@ function resolver(texts, warnings) {
   } catch {
     warnings.push('Invalid JSON alias configuration')
   }
-  const paths = Object.entries(config.paths || {}).slice(0, 100)
+  const priority = (s) => (s.includes('*') ? s.indexOf('*') : Infinity)
+  const paths = Object.entries(config.paths || {})
+    .slice(0, 100)
+    .sort(([a], [b]) => priority(b) - priority(a))
   return (file, item) => {
     const key = item.specifier
     if (!key) return { category: 'dynamic' }
@@ -37,22 +40,20 @@ function resolver(texts, warnings) {
         break
       }
     for (const base of bases)
-      for (const dir of [base, base + '/index'])
+      for (const dir of [base, posix.join(base, 'index')])
         for (const ext of ['', '.js', '.jsx', '.mjs', '.cjs', '.json']) {
           const target = dir + ext
           if (Object.hasOwn(texts, target)) return { target, category: 'internal' }
         }
     if (bases.length || key.startsWith('/') || key.startsWith('#'))
       return { category: 'unresolved' }
-    return {
-      target:
-        'pkg:' +
-        key
-          .split('/')
-          .slice(0, key.startsWith('@') ? 2 : 1)
-          .join('/'),
-      category: 'external',
-    }
+    const packageName = key
+      .split('/')
+      .slice(0, key.startsWith('@') ? 2 : 1)
+      .join('/')
+    const id = 'pkg:' + packageName
+    // A tree path cannot end in a slash. Reserve that spelling on collisions.
+    return { target: Object.hasOwn(texts, id) ? id + '/' : id, category: 'external' }
   }
 }
 export function analyze({ files, texts, warnings }, progress = () => {}, cache = new Map()) {
@@ -64,8 +65,9 @@ export function analyze({ files, texts, warnings }, progress = () => {}, cache =
     if (!file.supported) continue
     try {
       const key = path + ':' + file.oid
-      if (!cache.has(key)) cache.set(key, parseModule(path, texts[path]))
-      const parsed = structuredClone(cache.get(key))
+      const parsed = cache.has(key)
+        ? structuredClone(cache.get(key))
+        : parseModule(path, texts[path])
       Object.assign(file, parsed)
       modules.set(path, file)
     } catch (e) {
@@ -75,18 +77,36 @@ export function analyze({ files, texts, warnings }, progress = () => {}, cache =
   progress('Resolving imports')
   for (const file of modules.values())
     for (const item of file.imports) Object.assign(item, resolve(file.path, item))
-  function lookup(path, label, seen = new Set()) {
-    if (!path || !label || seen.size > 100 || seen.has(path + '\0' + label)) return
-    seen.add(path + '\0' + label)
-    const file = modules.get(path)
-    if (!file) return
-    const entry = file.exports.find((e) => e.name === label)
-    if (entry) return entry.id || lookup(file.imports[entry.index]?.target, entry.remote, seen)
-    if (label === 'default') return
-    for (const e of file.exports.filter((e) => e.name === '*')) {
-      const found = lookup(file.imports[e.index].target, label, seen)
-      if (found) return found
+  const resolved = new Map()
+  function lookup(path, label) {
+    if (!path || !label) return
+    const key = JSON.stringify([path, label])
+    if (resolved.has(key)) return resolved.get(key)
+    // Explicit bindings hide star exports. Two distinct candidates are ambiguous.
+    const queue = [[path, label]],
+      seen = new Set(),
+      matches = new Set()
+    for (let cursor = 0; cursor < queue.length; cursor++) {
+      const [target, name] = queue[cursor]
+      const file = modules.get(target)
+      const token = JSON.stringify([target, name])
+      if (!file || seen.has(token)) continue
+      if (seen.size >= 100) return
+      seen.add(token)
+      const entry = file.exports.find((e) => e.name === name)
+      if (entry) {
+        if (entry.index !== undefined && entry.remote)
+          queue.push([file.imports[entry.index].target, entry.remote])
+        else matches.add(entry.id)
+      } else if (name !== 'default') {
+        for (const e of file.exports)
+          if (e.name === '*') queue.push([file.imports[e.index].target, name])
+      }
+      if (matches.size > 1) break
     }
+    const answer = matches.size === 1 ? [...matches][0] : undefined
+    resolved.set(key, answer)
+    return answer
   }
   for (const file of modules.values()) {
     for (const e of file.exports) if (!e.id && e.remote) e.id = lookup(file.path, e.name)
