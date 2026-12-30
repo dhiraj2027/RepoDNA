@@ -12,10 +12,12 @@ try {
         delete i.category
       }
       for (const e of f.exports) if (e.index !== undefined) delete e.id
-      for (const c of f.calls) if (c.index !== undefined) delete c.to
+      for (const c of [...f.calls, ...(f.references || [])]) if (c.index !== undefined) delete c.to
       cache.set(f.path + ':' + f.oid, f)
     }
-  parentPort.postMessage({ graph: analyze(scan(dir, revision), undefined, cache).graph })
+  parentPort.postMessage({
+    graph: analyze(scan(dir, revision, undefined, { historical: true }), undefined, cache).graph,
+  })
 } catch (e) {
   parentPort.postMessage({ error: e.safe || 'Cannot read historical source.' })
 }

@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -76,7 +77,7 @@ export async function retrieve(dir, url) {
   return { branch: meta.default_branch, description: meta.description || '' }
 }
 export const supports = (p) => /\.(?:jsx?|mjs|cjs)$/i.test(p)
-export function scan(dir, revision, bounds = limits) {
+export function scan(dir, revision, bounds = limits, { historical = false } = {}) {
   const entries = git(dir, ['ls-tree', '-rlz', revision]).toString().split('\0').filter(Boolean)
   if (entries.length > bounds.files) fail('Tracked file count limit exceeded.')
   const files = [],
@@ -90,7 +91,7 @@ export function scan(dir, revision, bounds = limits) {
       !path ||
       extra.length ||
       /[\p{Cc}\\�]/u.test(path) ||
-      /(^|\/)(node_modules|dist|build|coverage|\.git|generated|vendor|\.next|out)(\/|$)|\.(min|bundle|generated)\.|lock\.json$/i.test(
+      /(^|\/)(node_modules|dist|build|coverage|\.git|generated|vendor|\.next|out)(\/|$)|\.(min|bundle|generated)\.|(^|\/)(package-lock|npm-shrinkwrap)\.json$/i.test(
         path,
       )
     )
@@ -105,6 +106,7 @@ export function scan(dir, revision, bounds = limits) {
     if (total > bounds.bytes) fail('Source size limit exceeded.')
     files.push({ path, oid, size: +length, supported: supports(path) })
   }
+  if (historical && !files.length) return { files, texts: {}, warnings }
   if (!files.length)
     fail(entries.length ? 'No supported files within limits.' : 'Empty repository.')
   // Read known Git object IDs without ever creating a checkout.
@@ -115,14 +117,13 @@ export function scan(dir, revision, bounds = limits) {
     const start = batch.indexOf(10, offset) + 1
     const data = batch.subarray(start, start + f.size)
     offset = start + f.size + 1
-    if (data.includes(0)) continue
+    if (data.includes(0) || !isUtf8(data)) continue
     const text = data.toString()
-    if (text.includes('�')) continue
     texts[f.path] = text
-    f.lines = text.split('\n').length
+    f.lines = text.split(/\r\n?|\n|\u2028|\u2029/u).length
   }
   const valid = files.filter((f) => f.lines)
-  if (!valid.some((f) => f.supported)) fail('No supported JavaScript source found.')
+  if (!historical && !valid.some((f) => f.supported)) fail('No supported JavaScript source found.')
   return { files: valid, texts, warnings }
 }
 export function fixture(dir) {
