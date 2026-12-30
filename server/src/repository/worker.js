@@ -1,0 +1,50 @@
+import { parentPort, workerData } from 'node:worker_threads'
+import { spawn } from 'node:child_process'
+import { fixture, retrieve, scan, git, gitEnv, gitOptions, limits, fail } from './git.js'
+const { dir, url, previous } = workerData
+const progress = (stage) => parentPort.postMessage({ stage })
+async function clone() {
+  const proc = spawn(
+    'git',
+    [
+      ...gitOptions,
+      'clone',
+      '--bare',
+      '--single-branch',
+      '--depth=' + (limits.history + 1),
+      '--no-recurse-submodules',
+      '--',
+      url,
+      dir,
+    ],
+    { env: gitEnv, stdio: 'ignore', windowsHide: true, timeout: limits.ms },
+  )
+  parentPort.once('message', () => proc.kill())
+  await new Promise((resolve, reject) => {
+    proc.on('error', reject)
+    proc.on('close', (code) => (code ? reject(new Error('Clone failed')) : resolve()))
+  })
+}
+async function run() {
+  progress('Retrieving repository')
+  const meta = url === 'demo' ? fixture(dir) : await retrieve(dir, url)
+  if (url !== 'demo') await clone()
+  let revision
+  try {
+    revision = git(dir, ['rev-parse', '--verify', 'HEAD']).toString().trim()
+  } catch {
+    fail('Empty repository.')
+  }
+  if (previous === revision) return { cached: true }
+  progress('Scanning files')
+  const { files, warnings } = scan(dir, revision)
+  return { ...meta, revision, analysis: { files, warnings } }
+}
+try {
+  parentPort.postMessage({ result: await run() })
+} catch (error) {
+  parentPort.postMessage({
+    error: error.safe || 'Could not read repository. Check connectivity and Git installation.',
+  })
+}
+parentPort.close()
