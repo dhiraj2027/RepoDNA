@@ -80,7 +80,12 @@ export function References({ repo, node }) {
       {node.params && <p>({node.params.join(', ')})</p>}
       {file && (
         <>
-          <Link to={link(repo.id, 'code', node.file, node.line)}>
+          <Link
+            to={
+              link(repo.id, 'code', node.file, node.line) +
+              (node.type === 'file' ? '' : '&symbol=' + encodeURIComponent(node.id))
+            }
+          >
             {node.file} L{node.line}–{node.end}
           </Link>
           {!file.supported && <p>Text only · no semantic analysis</p>}

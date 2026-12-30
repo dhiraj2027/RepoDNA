@@ -3,18 +3,23 @@ import { useSearchParams } from 'react-router-dom'
 import Graph from './Graph'
 import { Files, References } from './Files'
 export default function Explorer({ repo, graph }) {
-  const [params] = useSearchParams()
-  const [selected, pick] = useState(
-    params.get('node') || graph.nodes.find((n) => n.outgoing)?.id || graph.nodes[0].id,
-  )
-  const node = graph.nodes.find((n) => n.id === selected)
-  const [mode, setMode] = useState(node?.type === 'file' ? 'files' : 'functions'),
-    [hidden, hide] = useState([]),
+  const [params, setParams] = useSearchParams()
+  const [hidden, hide] = useState([]),
     [tree, toggle] = useState(true)
-  const choices = (m) =>
-    graph.nodes.filter((n) =>
-      m === 'files' ? n.type === 'file' : !['file', 'package'].includes(n.type),
-    )
+  const requested = graph.nodes.find((n) => n.id === params.get('node'))
+  const mode = requested
+    ? ['file', 'package'].includes(requested.type)
+      ? 'files'
+      : 'functions'
+    : params.get('mode') === 'functions'
+      ? 'functions'
+      : 'files'
+  const list = graph.nodes.filter((n) =>
+    mode === 'files' ? n.type === 'file' : !['file', 'package'].includes(n.type),
+  )
+  const node = requested || list.find((n) => n.outgoing) || list[0]
+  const selected = node?.id
+  const pick = (id) => setParams({ mode, node: id })
   return (
     <>
       <div className="tools">
@@ -24,9 +29,10 @@ export default function Explorer({ repo, graph }) {
             className={mode === m ? 'active' : ''}
             key={m}
             onClick={() => {
-              setMode(m)
-              hide([])
-              pick(choices(m)[0]?.id)
+              if (mode !== m) {
+                hide([])
+                setParams({ mode: m })
+              }
             }}
           >
             {m}
@@ -34,15 +40,9 @@ export default function Explorer({ repo, graph }) {
         ))}
       </div>
       <div className="explorer">
-        {tree && (
-          <Files
-            key={mode}
-            nodes={choices(mode)}
-            selected={selected}
-            onSelect={pick}
-            onFold={hide}
-          />
-        )}
+        <div className={tree ? 'contents' : 'hidden'}>
+          <Files key={mode} nodes={list} selected={selected} onSelect={pick} onFold={hide} />
+        </div>
         <Graph
           key={'graph-' + mode}
           graph={graph}

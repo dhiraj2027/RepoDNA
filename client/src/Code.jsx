@@ -30,6 +30,7 @@ function Viewer({ text, line, end, file }) {
     }
   }, [text, file])
   useEffect(() => {
+    ref.current.setPosition({ lineNumber: line, column: 1 })
     ref.current.revealLineInCenter(line)
     const marks = ref.current.createDecorationsCollection([
       {
@@ -64,10 +65,13 @@ export default function Code({ repo, files, graph, symbols }) {
     [tabs, setTabs] = useState([])
   const file = files.find((f) => f.path === query.get('node')) || files[0]
   const line = Math.min(file.lines, Math.max(1, parseInt(query.get('line')) || 1))
-  const symbol = file.symbols?.find((s) => s.line === line)
+  const symbol =
+    file.symbols?.find((s) => s.id === query.get('symbol') && s.line === line) ??
+    file.symbols?.find((s) => s.line === line)
   const select = (id) => {
     const n = graph.nodes.find((n) => n.id === id)
-    setQuery({ node: n.file, line: n.line })
+    if (n?.file)
+      setQuery({ node: n.file, line: n.line, ...(n.type === 'file' ? {} : { symbol: n.id }) })
   }
   const { data, error } = useData('/' + repo.id + '/source?path=' + encodeURIComponent(file.path))
   useEffect(() => {
@@ -77,7 +81,7 @@ export default function Code({ repo, files, graph, symbols }) {
     <div className="explorer">
       <Files
         nodes={[...graph.nodes.filter((n) => n.type === 'file'), ...symbols]}
-        selected={file.path}
+        selected={symbol?.id || file.path}
         onSelect={select}
       />
       <section className="panel grow min-w-0">
@@ -101,7 +105,7 @@ export default function Code({ repo, files, graph, symbols }) {
               </option>
             ))}
           </select>
-          <Link to={link(repo.id, 'graph', file.path)}>Open graph</Link>
+          <Link to={link(repo.id, 'graph', symbol?.id || file.path)}>Open graph</Link>
           <Link to={link(repo.id, 'impact', file.path)}>Simulate impact</Link>
         </div>
         {error ? (

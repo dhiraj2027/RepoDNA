@@ -40,7 +40,9 @@ export default function Graph({
   pick.current = onSelect
   const [localSelection, focusNode] = useState('')
   selected = onSelect || impact ? selected : localSelection || selected
-  const [external, setExternal] = useState(false),
+  const [external, setExternal] = useState(() =>
+      graph.nodes.some((n) => n.id === selected && n.type === 'package'),
+    ),
     [show, setShow] = useState('all'),
     [edge, setEdge] = useState(''),
     [type, setType] = useState(''),
@@ -64,6 +66,7 @@ export default function Graph({
     )
     const reachable = bfs(forward, selected)
     const path = pathTo(reachable, end),
+      pathOrder = new Map(path.map((id, index) => [id, index])),
       loop = new Set(cycles.flat())
     const near = new Set([...reachable.distance.keys(), ...bfs(reverse, selected).distance.keys()])
     const ordered = new Set([...path, ...near, ...(show === 'near' ? [] : forward.keys())])
@@ -76,7 +79,7 @@ export default function Graph({
         if (!impact) {
           if (show === 'cycle' && loop.has(n.id)) state = 'cycle'
           if (show === 'reach' && distance) state = distance === 1 ? 'direct' : 'indirect'
-          if (path.includes(n.id)) state = 'path'
+          if (pathOrder.has(n.id)) state = 'path'
         }
         if (selected === n.id) state = 'selected'
         return {
@@ -95,7 +98,7 @@ export default function Graph({
       })
     for (const e of relations)
       if (shown.has(e.from) && shown.has(e.to)) {
-        const mark = path.includes(e.from) && path[path.indexOf(e.from) + 1] === e.to
+        const mark = pathOrder.has(e.from) && path[pathOrder.get(e.from) + 1] === e.to
         items.push({
           data: {
             source: e.from,
@@ -163,6 +166,7 @@ export default function Graph({
       }
     }
     const observer = new ResizeObserver(() => {
+      if (instance.destroyed()) return
       instance.resize()
       instance.fit(undefined, 26)
     })
@@ -170,6 +174,7 @@ export default function Graph({
     return () => {
       observer.disconnect()
       instance.destroy()
+      cy.current = null
     }
   }, [elements])
   function download() {
@@ -234,7 +239,7 @@ export default function Graph({
                     )
                     .map((n) => (
                       <option value={n.id} key={n.id}>
-                        {n.type === 'file' ? n.id : n.name + ' · ' + n.file}
+                        {n.type === 'file' ? n.id : n.file ? n.name + ' · ' + n.file : n.name}
                       </option>
                     ))}
                 </select>
@@ -252,7 +257,11 @@ export default function Graph({
               [ZoomIn, 'Zoom in', () => cy.current.zoom(cy.current.zoom() * 1.25)],
               [ZoomOut, 'Zoom out', () => cy.current.zoom(cy.current.zoom() / 1.25)],
               [Focus, 'Fit', () => cy.current.fit(undefined, 24)],
-              [RotateCcw, 'Reset layout', () => cy.current.layout(layout).run()],
+              [
+                RotateCcw,
+                'Reset layout',
+                () => cy.current.layout(cy.current.options().layout).run(),
+              ],
               [
                 Maximize,
                 'Full screen',

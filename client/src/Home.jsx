@@ -111,15 +111,66 @@ export default function Home() {
     [url, setUrl] = useState(location.state?.refresh || ''),
     [job, setJob] = useState(),
     [error, setError] = useState('')
-  const stream = useRef()
+  const mounted = useRef(false)
   const recent = useData('?page=' + page)
+  const jobId = job?.id
   useEffect(() => {
+    mounted.current = true
     if (location.state?.refresh) {
       navigate('/', { replace: true, state: null })
       start(location.state.refresh)
+    } else {
+      const id = sessionStorage.getItem('repodna.import')
+      if (id) setJob({ id, stage: 'Reconnecting…' })
     }
-    return () => stream.current?.close()
+    return () => {
+      mounted.current = false
+    }
   }, [])
+  useEffect(() => {
+    if (!jobId) return
+    const events = new EventSource('/api/v1/repositories/' + jobId + '/progress')
+    let stopped = false,
+      poll
+    function update(data) {
+      if (stopped) return
+      if (data.state === 'running') {
+        setJob(data)
+        return
+      }
+      events.close()
+      sessionStorage.removeItem('repodna.import')
+      setJob(null)
+      if (data.state === 'ready') {
+        client.clear()
+        navigate(link(jobId, 'overview'), { replace: true })
+      } else setError(data.stage || 'Progress unavailable. Check recent repositories.')
+    }
+    // A reload can close EventSource before the next page reads the job ID.
+    // Only clear it after the API confirms completion or expiry.
+    async function checkStatus() {
+      try {
+        const status = await api.get('/' + jobId + '/status')
+        update(status)
+        if (!stopped && status.state === 'running') poll = setTimeout(checkStatus, 1000)
+      } catch {
+        if (stopped) return
+        setJob(null)
+        setError('Progress unavailable. Reload to reconnect.')
+      }
+    }
+    events.onmessage = (e) => update(JSON.parse(e.data))
+    events.onerror = () => {
+      if (stopped) return
+      setJob({ id: jobId, stage: 'Reconnecting…' })
+      if (events.readyState === EventSource.CLOSED) checkStatus()
+    }
+    return () => {
+      stopped = true
+      clearTimeout(poll)
+      events.close()
+    }
+  }, [jobId])
   async function start(value) {
     setError('')
     if (value !== 'demo' && !/^https:\/\/github\.com\/[\w-]+\/[\w.-]+\/?$/i.test(value)) {
@@ -129,25 +180,8 @@ export default function Home() {
     setJob({ stage: 'Validating repository' })
     try {
       const run = await api.post('', { url: value })
-      setJob(run)
-      const events = new EventSource('/api/v1/repositories/' + run.id + '/progress')
-      stream.current = events
-      events.onmessage = (e) => {
-        const data = JSON.parse(e.data)
-        setJob(data)
-        if (data.state === 'running') return
-        events.close()
-        setJob(null)
-        if (data.state === 'ready') {
-          client.clear()
-          navigate(link(run.id, 'overview'))
-        } else setError(data.stage)
-      }
-      events.onerror = () => {
-        events.close()
-        setJob(null)
-        setError('Progress connection lost. Refresh to check recent analyses.')
-      }
+      sessionStorage.setItem('repodna.import', run.id)
+      if (mounted.current) setJob(run)
     } catch (e) {
       setError(e.message)
       setJob(null)

@@ -4,15 +4,18 @@ import { useData } from './api'
 import { compare } from '../../shared/compare'
 import Graph from './Graph'
 export default function Timeline({ repo, history: { commits, limited } }) {
-  const [params] = useSearchParams()
-  const [index, set] = useState(
-    Math.max(
-      0,
-      commits.findIndex((c) => c.hash === params.get('node')),
-    ),
+  const [params, setParams] = useSearchParams()
+  const index = Math.max(
+    0,
+    commits.findIndex((c) => c.hash === params.get('node')),
   )
-  const [base, choose] = useState(commits.length - 1),
-    [playing, play] = useState(false)
+  const compareIndex = commits.findIndex((c) => c.hash === params.get('from'))
+  const base = compareIndex < 0 ? commits.length - 1 : compareIndex
+  const [playing, play] = useState(false)
+  const change = (at, from, replace = false) =>
+    setParams({ node: commits[at].hash, from: commits[from].hash }, { replace })
+  const set = (i) => change(i, base, playing)
+  const choose = (i) => change(index, i)
   const current = commits[index],
     path = '/' + repo.id + '/commits/'
   const selected = useData(path + current.hash)
@@ -30,8 +33,11 @@ export default function Timeline({ repo, history: { commits, limited } }) {
     }
     const timer = setTimeout(() => set(index - 1), 2000)
     return () => clearTimeout(timer)
-  }, [playing, index, !!diff])
+  }, [playing, index, base, !!diff])
   const error = selected.error || original.error
+  useEffect(() => {
+    if (error) play(false)
+  }, [error])
   return (
     <>
       <h1>Time machine</h1>

@@ -1,0 +1,146 @@
+import { test, expect } from '@playwright/test'
+const errors = new WeakMap()
+test.beforeEach(async ({ page }) => {
+  const log = []
+  errors.set(page, log)
+  page.on('pageerror', (e) => log.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error') log.push(m.text())
+  })
+  await page.goto('/')
+  await expect(page.getByText('Loading repositories…')).toHaveCount(0)
+  if (await page.getByText('Try the demo repository').count())
+    await page.getByText('Try the demo repository').click()
+  else await page.getByText('demo/orbit-store').click()
+  await expect(page.getByRole('heading', { name: 'demo/orbit-store' })).toBeVisible({
+    timeout: 20000,
+  })
+})
+test.afterEach(async ({ page }) => expect(errors.get(page)).toEqual([]))
+const visit = (page, name) => page.locator('nav').getByText(name).click()
+test('graph mode, visibility and selected symbol survive navigation', async ({ page }) => {
+  await visit(page, 'Architecture')
+  await page.getByLabel('Packages').check()
+  await expect(page.getByLabel('Shortest path')).not.toContainText('undefined')
+  await page.getByLabel('Packages').uncheck()
+  await page.getByRole('button', { name: /^lib / }).click()
+  await expect(page.locator('.legend')).toContainText('6 shown')
+  await page.getByText('Hide tree').click()
+  await page.getByText('Show tree').click()
+  await expect(page.getByRole('button', { name: /^lib / })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  )
+  await page.getByRole('button', { name: 'functions', exact: true }).click()
+  await page.getByText('total · 4', { exact: true }).click()
+  await page.reload()
+  await expect(page.locator('.inspector h2')).toHaveText('total')
+  await expect(page.locator('.graph .canvas canvas')).toHaveCount(3)
+})
+test('same-line nested symbols retain their identity and the editor opens the correct source', async ({
+  page,
+}) => {
+  await visit(page, 'Code explorer')
+  await page.locator('.tree').getByText('cart.js', { exact: true }).click()
+  await expect(page.locator('.monaco-editor').first()).toBeVisible({ timeout: 20000 })
+  const jump = page.getByLabel('Jump to function')
+  await jump.selectOption({ label: 'anonymous · L3' })
+  await expect(jump.locator('option:checked')).toHaveText('anonymous · L3')
+  await page.reload()
+  await expect(jump.locator('option:checked')).toHaveText('anonymous · L3')
+  await jump.selectOption({ label: 'total · L4' })
+  await expect(page.locator('.monaco-editor .highlight').first()).toBeVisible()
+  await page.getByText('Open graph').click()
+  await expect(page.locator('.inspector h2')).toHaveText('total')
+})
+test('timeline keeps selection and comparison across reload and back', async ({ page }) => {
+  await visit(page, 'Time machine')
+  await page.getByRole('button', { name: 'Older' }).click()
+  await page.getByLabel('Compare from').selectOption({ index: 0 })
+  await expect(page.getByText('Revision comparison')).toBeVisible({ timeout: 15000 })
+  await page.reload()
+  await expect(
+    page.getByRole('heading', { name: 'Add cart totals and tax estimates' }),
+  ).toBeVisible()
+  await expect(page.getByLabel('Compare from')).toHaveValue('0')
+  await page.getByRole('button', { name: 'Newer' }).click()
+  await page.goBack()
+  await expect(
+    page.getByRole('heading', { name: 'Add cart totals and tax estimates' }),
+  ).toBeVisible()
+})
+test('all change modes, resets and source references', async ({ page }) => {
+  await visit(page, 'Impact simulator')
+  for (const action of [
+    'Remove export',
+    'Rename export',
+    'Change signature',
+    'Remove dependency',
+    'Remove file',
+  ]) {
+    await page.getByLabel('Change', { exact: true }).selectOption(action)
+    if (action.includes('export') || action.includes('signature'))
+      await page.getByLabel('Target').selectOption({ label: 'total · lib/cart.js' })
+    if (action === 'Rename export') await page.getByLabel('Proposal').fill('calculateTotal')
+    if (action === 'Change signature') await page.getByLabel('Proposal').fill('items,currency')
+    await page.getByRole('button', { name: 'Simulate', exact: true }).click()
+    await expect(page.getByText(/risk ·/)).toBeVisible()
+    if (action === 'Change signature')
+      await expect(page.getByText(/1 arguments for 2/).first()).toBeVisible()
+    await page.getByRole('button', { name: 'Reset', exact: true }).click()
+    await expect(page.getByText(/risk ·/)).toHaveCount(0)
+  }
+  await visit(page, 'Code health')
+  await page.getByLabel('Category').selectOption('Unused import')
+  await page.getByText('ui/App.jsx:2', { exact: true }).click()
+  await expect(page).toHaveURL(/line=2/)
+  await expect(page.locator('.monaco-editor').first()).toBeVisible()
+})
+test('cancel, retry and refresh reconnect to the current import', async ({ page }) => {
+  await page.getByRole('button', { name: 'Reanalyze' }).click()
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('alert')).toContainText('cancelled')
+  await page.getByRole('button', { name: 'Analyze', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'demo/orbit-store' })).toBeVisible({
+    timeout: 12000,
+  })
+})
+test('assistant requires fresh consent and opens cited lines with a local provider stub', async ({
+  page,
+}) => {
+  const submissions = []
+  await page.route('**/assistant', (route) => {
+    if (!route.request().url().includes('/api/')) return route.continue()
+    if (route.request().method() === 'GET') return route.fulfill({ json: { configured: true } })
+    submissions.push(route.request().postDataJSON())
+    return route.fulfill({
+      json: { answer: 'See total [1]', references: [{ ref: 1, path: 'lib/cart.js', line: 4 }] },
+    })
+  })
+  await visit(page, 'AI assistant')
+  await page.getByText('Explain this repository').click()
+  const consent = page.getByRole('checkbox')
+  await consent.check()
+  await page.getByRole('textbox', { name: 'Question' }).fill('Where is total?')
+  await expect(consent).not.toBeChecked()
+  const send = page.getByRole('button', { name: 'Ask Gemini' })
+  await expect(send).toBeDisabled()
+  await consent.check()
+  await send.click()
+  await page.getByText('[1] lib/cart.js:4').click()
+  expect(submissions).toEqual([{ question: 'Where is total?', consent: true }])
+  await expect(page).toHaveURL(/line=4/)
+  await expect(page.locator('.monaco-editor .highlight').first()).toBeVisible()
+})
+test('deletion requires confirmation and removes the cached entry', async ({ page }) => {
+  page.once('dialog', (d) => d.dismiss())
+  await page.getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(page.locator('main h1')).toHaveText('demo/orbit-store')
+  page.once('dialog', (d) => d.accept())
+  await page.getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(page.getByText('Try the demo repository')).toBeVisible()
+  await expect(page.getByText('demo/orbit-store')).toHaveCount(0)
+})
