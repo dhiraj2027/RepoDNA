@@ -1,3 +1,4 @@
+import { buildGraph } from '../../../shared/graph.js'
 import { posix } from 'node:path'
 import { parseModule } from './parse.js'
 function resolver(texts, warnings) {
@@ -92,5 +93,7 @@ export function analyze({ files, texts, warnings }, progress = () => {}, cache =
     for (const call of file.calls)
       if (call.index !== undefined) call.to = lookup(file.imports[call.index].target, call.remote)
   }
-  return { files, warnings, symbols: files.flatMap((f) => f.symbols || []) }
+  progress('Building dependency graph')
+  const facts = { files, warnings, symbols: files.flatMap((f) => f.symbols || []) }
+  return { ...facts, graph: buildGraph(facts) }
 }

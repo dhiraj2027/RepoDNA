@@ -9,3 +9,5 @@ Planned sequence follows the attached brief. Foundation → import → parser �
 2. (after afcbe38) Worker, public URL validation, Git blob scanning, limits, cancellation, SSE and storage. Fixed Windows long paths. 9 tests, lint and build passed. Live clone pending.
 
 3. (after f3d45e4) Babel parsing, lexical bindings, exports, aliases, imports and calls with locations. 13 tests, lint and build passed. Dynamic dispatch remains uncertain.
+
+4. (after 73415a3) Shared iterative graph algorithms and degree metrics. 17 tests including a 30,000-node chain, lint and build passed. Coverage pending.
