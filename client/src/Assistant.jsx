@@ -7,7 +7,7 @@ export function Answer({ id, result }) {
     <article className="panel pad my-4">
       <h3>Gemini explanation · verify against source</h3>
       <p className="whitespace-pre-wrap">{result.answer}</p>
-      <div className="tools">
+      <div className="tools citations">
         {result.references.map((r) => (
           <Link key={r.ref} to={link(id, 'code', r.path, r.line)}>
             [{r.ref}] {r.path}:{r.line}

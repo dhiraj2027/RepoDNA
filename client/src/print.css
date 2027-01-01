@@ -19,6 +19,12 @@
     border: none;
     overflow: visible;
   }
+  .tools.citations {
+    display: flex !important;
+  }
+  .citations a {
+    color: black;
+  }
   pre {
     font-size: 10pt;
     white-space: pre-wrap;

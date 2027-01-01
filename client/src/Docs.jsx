@@ -21,6 +21,10 @@ export default function Docs({ repo, history, contributors, concentration }) {
         enhance.data.answer
           .split('\n')
           .map((line) => '    ' + line)
+          .join('\n') +
+        '\n\n### Source references\n\n' +
+        enhance.data.references
+          .map((r) => '    [' + r.ref + '] ' + r.path + ':' + r.line)
           .join('\n')
       : '')
   function download() {

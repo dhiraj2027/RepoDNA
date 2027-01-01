@@ -48,11 +48,20 @@ function Workspace() {
   const [failure, setFailure] = useState('')
   if (error)
     return (
-      <p role="alert">
-        {error.message} <Link to="/">Home</Link>
-      </p>
+      <main id="content" tabIndex={-1}>
+        <p role="alert">
+          {error.message} <Link to="/">Home</Link>
+        </p>
+      </main>
     )
-  if (!repo) return <p className="loading">Loading analysis…</p>
+  if (!repo)
+    return (
+      <main id="content" tabIndex={-1}>
+        <p className="loading" role="status">
+          Loading analysis…
+        </p>
+      </main>
+    )
   const [key, label, , Page] = pages.find(([k]) => page === k) || pages[0]
   async function remove() {
     if (!confirm('Delete local analysis and cached source for ' + title(repo.url) + '?')) return
@@ -87,7 +96,7 @@ function Workspace() {
           Remove
         </button>
       </aside>
-      <main>
+      <main id="content" tabIndex={-1}>
         <div className="crumb">
           <span>{title(repo.url)}</span> / {label}
           <small className="ml-auto flex items-center gap-2">
@@ -115,6 +124,9 @@ function App() {
   return (
     <>
       <header>
+        <a className="skip" href="#content">
+          Skip to content
+        </a>
         <Link className="brand" to="/">
           <Dna />
           RepoDNA

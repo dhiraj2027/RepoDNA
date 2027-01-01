@@ -188,7 +188,7 @@ export default function Home() {
     }
   }
   return (
-    <main className="home">
+    <main id="content" tabIndex={-1} className="home">
       <section className="hero">
         <Layers />
         <div className="hero-copy">

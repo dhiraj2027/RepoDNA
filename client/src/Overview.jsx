@@ -42,7 +42,7 @@ export default function Overview({ repo, files, symbols, graph, history, health,
                 <span>.{ext}</span>
                 {list.length}
               </div>
-              <progress value={list.length} max={files.length} />
+              <progress aria-label={ext + ' files'} value={list.length} max={files.length} />
             </div>
           ))}
         </section>

@@ -184,6 +184,78 @@ test('assistant requires fresh consent and opens cited lines with a local provid
   await expect(page).toHaveURL(/line=4/)
   await expect(page.locator('.monaco-editor .highlight').first()).toBeVisible()
 })
+test('keyboard navigation reaches the workspace and exposes named metrics', async ({ page }) => {
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'demo/orbit-store' })).toBeVisible()
+  await page.keyboard.press('Tab')
+  const skip = page.getByRole('link', { name: 'Skip to content' })
+  await expect(skip).toBeFocused()
+  await expect(skip).toBeInViewport()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('main')).toBeFocused()
+  await expect(page.getByRole('progressbar', { name: 'js files', exact: true })).toHaveAttribute(
+    'value',
+    '5',
+  )
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('main').getByRole('link', { name: 'Architecture' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByLabel('Search nodes')).toBeVisible()
+})
+test('downloads the full local report, keeps overview citations and renders print pages', async ({
+  page,
+}) => {
+  let sent = 0
+  await page.route('**/assistant', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { configured: true } })
+    sent++
+    return route.fulfill({
+      json: { answer: 'Read total [1]', references: [{ ref: 1, path: 'lib/cart.js', line: 4 }] },
+    })
+  })
+  await visit(page, 'Documentation')
+  const download = async () => {
+    const pending = page.waitForEvent('download')
+    await page.getByText('Download Markdown').click()
+    const stream = await (await pending).createReadStream()
+    let text = ''
+    stream.setEncoding('utf8')
+    for await (const part of stream) text += part
+    return text
+  }
+  const original = await download()
+  for (const heading of [
+    'Technologies',
+    'Directory structure',
+    'Functions and components',
+    'Dependency sample',
+    'Cycles',
+    'Health',
+    'Contributors',
+  ])
+    expect(original).toContain('## ' + heading)
+  expect(original).toContain('~~~mermaid')
+  expect(original).not.toContain('Gemini overview')
+  page.once('dialog', (d) => d.dismiss())
+  await page.getByText('Add Gemini overview').click()
+  expect(sent).toBe(0)
+  page.once('dialog', (d) => d.accept())
+  await page.getByText('Add Gemini overview').click()
+  await expect(page.getByText('Read total [1]')).toBeVisible()
+  expect(sent).toBe(1)
+  const enhanced = await download()
+  expect(enhanced).toContain(original)
+  expect(enhanced).toContain('Read total [1]')
+  expect(enhanced).toContain('[1] lib/cart.js:4')
+  await page.emulateMedia({ media: 'print' })
+  await expect(page.getByRole('navigation')).toHaveCount(0)
+  await expect(page.getByText('Download Markdown')).toBeHidden()
+  await expect(page.getByText('[1] lib/cart.js:4')).toBeVisible()
+  await expect(page.locator('pre')).toHaveCSS('overflow', 'visible')
+  const pdf = await page.pdf({ format: 'A4' })
+  expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
+  expect(pdf.length).toBeGreaterThan(5000)
+})
 test('deletion requires confirmation and removes the cached entry', async ({ page }) => {
   page.once('dialog', (d) => d.dismiss())
   await page.getByRole('button', { name: 'Remove', exact: true }).click()

@@ -127,6 +127,19 @@ header {
   gap: 26px;
   background: #0b1014;
 }
+.skip {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  transform: translateY(-160%);
+  color: var(--mint);
+  background: var(--panel);
+  z-index: 20;
+  padding: 10px;
+}
+.skip:focus {
+  transform: translateY(0);
+}
 .brand {
   font-size: 21px;
   letter-spacing: -0.8px;
