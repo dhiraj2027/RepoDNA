@@ -28,13 +28,15 @@ export default function Timeline({ repo, history: { commits, limited } }) {
       ...(file ? { file, at: commits[index].hash } : {}),
     })
   }
-  const change = (at, from, replace = false) =>
-    setParams(
-      { ...Object.fromEntries(params), node: commits[at].hash, from: commits[from].hash },
-      { replace },
-    )
-  const set = (i) => change(i, base, playing)
-  const choose = (i) => change(index, i)
+  // BrowserRouter updates the URL before React finishes rendering a transition.
+  // Merge only the changed field so rapid actions preserve the last navigation.
+  function change(field, i, replace = false) {
+    const next = new URLSearchParams(window.location.search)
+    next.set(field, commits[i].hash)
+    setParams(next, { replace })
+  }
+  const set = (i) => change('node', i, playing)
+  const choose = (i) => change('from', i)
   const current = commits[index],
     path = '/' + repo.id + '/commits/'
   const selected = useData(path + current.hash)

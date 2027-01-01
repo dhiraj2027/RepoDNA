@@ -83,6 +83,30 @@ test('same-line nested symbols retain their identity and the editor opens the co
   await page.getByText('Open graph').click()
   await expect(page.locator('.inspector h2')).toHaveText('total')
 })
+test('rapid timeline actions keep the latest revision and comparison together', async ({
+  page,
+}) => {
+  await visit(page, 'Time machine')
+  const expected = await page.getByLabel('Compare from').evaluate((select) => {
+    // Dispatch both changes before React can finish the navigation transition.
+    const older = [...select.closest('.tools').querySelectorAll('button')].find(
+      (b) => b.textContent === 'Older',
+    )
+    older.click()
+    const revision = new URLSearchParams(location.search).get('node')
+    select.value = '0'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    return revision
+  })
+  expect(expected).toMatch(/^[0-9a-f]{40}$/)
+  await expect(page.getByLabel('Compare from')).toHaveValue('0')
+  expect(new URL(page.url()).searchParams.get('node')).toBe(expected)
+  await page.reload()
+  await expect(
+    page.getByRole('heading', { name: 'Add cart totals and tax estimates' }),
+  ).toBeVisible()
+  await expect(page.getByLabel('Compare from')).toHaveValue('0')
+})
 test('timeline keeps selection and comparison across reload and back', async ({ page }) => {
   await visit(page, 'Time machine')
   await page.getByRole('button', { name: 'Older' }).click()

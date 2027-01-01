@@ -39,4 +39,8 @@ Planned sequence follows the attached brief. Foundation → import → parser �
 - Phases 0–1 and 3–8 have implemented functionality and passing local checks. The review covers file history and the analyzer changes through version 6. Git rename detection and static analysis remain heuristic.
 - Phase 2 passed local import, limits, cancellation and recovery checks. The prior delivery verified a public import. Live retrieval and network cancellation were not repeated for this revision.
 - Phase 9 passed deterministic documentation, citations, print and mocked AI tests. Live Gemini remains unverified without explicit configuration and consent.
-- Phases 10–11 passed local verification and have updated documentation. Cross-platform runs, remote CI, long-duration profiling and comprehensive accessibility testing remain unverified. No push was performed during review or continuation.
+- Phases 10–11 passed local verification and have updated documentation. At the end of local review, remote CI, cross-platform runs, long-duration profiling and comprehensive accessibility testing were still unverified.
+
+## GitHub verification follow-up
+
+The 14 commits through `50db5fb` were pushed individually. GitHub confirmed the ordered commits and matching tree. The workflow at `50db5fb` passed, but six intermediate runs exposed an intermittent Time Machine failure. Changing the comparison before the previous navigation rendered could restore a stale revision. A deterministic browser regression reproduced it. Timeline controls now merge the changed field into the latest URL. The original reload and Back test remains in place. Both timeline tests passed four consecutive local runs each. The full local verification passed with 64 Vitest tests and 17 Edge tests, including all 16 existing browser cases. All six historical reruns reproduced the same failure before the fix.
