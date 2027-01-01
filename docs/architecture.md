@@ -22,7 +22,7 @@ sequenceDiagram
   UI->>API: GET source for a selected file
 ```
 
-The root package manages one client and one server. Vite proxies same-origin requests under `/api`. TanStack Query keeps views consistent within the session. An import refresh clears browser query caches. The server accepts one import and at most one historical worker at a time. Excess work receives HTTP 409. The main thread handles coordination, API reads and simulations. Parsing, history scans and snapshot builds run off-thread.
+The root package manages one client and one server. Vite proxies same-origin requests under `/api`. TanStack Query keeps views consistent within the session. An import refresh clears browser query caches. The server accepts one import and at most one historical worker at a time. Requests for the same snapshot share work. Up to four distinct pending snapshots run in sequence. Excess requests receive HTTP 409. The main thread handles coordination, API reads and simulations. Parsing, history scans and snapshot builds run off-thread.
 
 ## Storage
 
@@ -47,11 +47,11 @@ erDiagram
   }
 ```
 
-[Schema](../server/prisma/schema.prisma) and [migration](../server/prisma/migrations/0001_init/migration.sql) describe both tables. A canonical URL identifies a repository. Its short SHA-256-derived ID is a lookup key, never a permission check. A single upsert replaces a complete analysis atomically. Sorting uses an updated-time index. The compound snapshot key is unique across repository, commit and analyzer version. Repository deletion cascades to snapshots.
+[Schema](../server/prisma/schema.prisma) and [migration](../server/prisma/migrations/0001_init/migration.sql) describe both tables. A canonical URL identifies a repository. Its short SHA-256-derived ID is a lookup key, never a permission check. A single upsert replaces a complete analysis atomically. A refresh evicts snapshots outside the current history window or with incompatible settings in the same transaction. A repeatable-read transaction returns the total and up to 20 summaries ordered by update time and ID. The compound snapshot key is unique across repository, commit and analyzer version. Repository deletion cascades to snapshots.
 
-The database holds analysis facts and graph JSON, not whole source blobs. Git objects remain in a separate local cache. In memory mode the cache is temporary, with up to eight historical graphs in memory. Terminating the process abruptly can leave temporary directories. Filesystem changes and database writes are separate operations. A disk or database failure can leave orphaned cache data. Large JSON reads, the unbounded number of saved repositories and synchronous impact computation limit scalability.
+The database holds analysis facts and graph JSON, not whole source blobs. Git objects remain in a separate local cache. In memory mode the cache is temporary, with up to eight historical graphs in memory. Terminating the process abruptly can leave temporary directories. Filesystem changes and database writes are separate operations. Publication keeps a backup for rollback on a failed write. An abrupt process or disk failure may still leave orphaned cache data. Large JSON reads, the unbounded number of saved repositories and synchronous impact computation limit scalability.
 
-A reanalysis retrieves HEAD before checking revision and analyzer version. Identical revisions skip analysis. A changed HEAD is parsed afresh. Historical requests reuse matching path and blob IDs from the current analysis and resolve imports again. Commits are newest first along the first parent. A shallow clone requests one extra level to detect truncation and compute the last included diff. Git detects renames heuristically. Older revisions lacking eligible JavaScript can fail to build a graph.
+Reanalysis retrieves HEAD and checks the revision, analyzer version and configured file, size and history limits. A match skips parsing and still refreshes Git objects and metadata. A changed HEAD is parsed afresh. Historical requests reuse matching path and blob IDs from the current analysis and resolve imports again. Commits are newest first along the first parent. A shallow clone requests one extra level to detect truncation and compute the last included diff. Git detects renames heuristically. Following a changed file traces those renames across the loaded commits and preserves the chosen starting commit and path in the URL. Older revisions without JavaScript show any indexed text files or an empty graph. The initial import still requires JavaScript.
 
 ## Trust boundary
 

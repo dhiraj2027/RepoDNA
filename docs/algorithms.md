@@ -10,7 +10,7 @@ Component and HTTP handler classification are heuristics based on capitalization
 
 ## Graph representation
 
-[shared/graph.js](../shared/graph.js) uses two maps of sets. A consumer points to its dependency. The reverse map records consumers. File imports, re-exports, calls and JSX rendering contribute edges. Repeated edges of one kind share a line list. Degrees count unique neighbors. External packages have no analyzed internals.
+[shared/graph.js](../shared/graph.js) uses two maps of sets. A consumer points to its dependency. The reverse map records consumers. File imports, re-exports, calls, constructors, callback references and JSX rendering contribute edges. Repeated edges of one kind share a line list. Degrees count unique neighbors. External packages have no analyzed internals.
 
 Let V be nodes, E directed relationships and R recorded source references. Hash lookups are assumed to take expected constant time. Space below is additional working memory, excluding input and output unless noted.
 
@@ -31,9 +31,13 @@ BFS first reaches each node by a minimum-hop path. A diamond can have several sh
 
 [impact.js](../server/src/impact.js) constructs temporary relationships over the immutable snapshot. A file deletion includes calls to declarations in that file. An export deletion or rename considers resolved call sites, importing files and recognized re-exports. Package removal adds lexical consumers of that package. A signature change compares resolvable argument counts to the new simple parameter list. Spreads and JSX can leave argument counts unknown. There is no type inference or behavioral validation.
 
-Run reverse BFS from the chosen target. Distance one means direct exposure. Greater distances indicate propagation through at least one other consumer. Each result stores the next dependency toward the target and the source reference for that step. The UI reconstructs up to 30 steps per displayed path. Graph traversal takes O(V + E). Projection also scans file facts and can compare each import binding with a module's exported names. Wide barrel files increase this cost. The result stores one predecessor per reached node instead of duplicating full paths.
+Run reverse BFS from the chosen target. Distance one means direct exposure. Greater distances indicate propagation through at least one other consumer. Each result stores the next dependency toward the target and the source reference for that step. Where two nodes have multiple kinds of evidence, calls and JSX renders take precedence, followed by static references and then dynamic imports. The UI reconstructs up to 30 steps per displayed path. Graph traversal takes O(V + E). Projection also scans file facts and can compare each import binding with a module's exported names. Wide barrel files increase this cost. The result stores one predecessor per reached node instead of duplicating full paths.
 
 **Score** = min(100, 15 × direct nodes + 5 × indirect nodes). Below 25 is low, 25–59 moderate and 60+ high. Files and symbols count separately. The weights favor immediate references and are deliberately transparent. This is an estimate of review scope. A reference does not guarantee a broken application.
+
+## File history
+
+Start with the selected change and scan the first-parent history window in both directions. Towards older commits, a rename switches the lookup from the new path to the old path. Towards newer commits, look for the current path in the rename's old path field. Stop at the initial addition or final deletion so a later file at the same path has its own history. A rename that Git reports as a deletion and addition creates a boundary. Results use the existing commit metadata without fetching more blobs. For C changed-file records and K matches, this takes O(C) time and O(K) space.
 
 ## Code health
 

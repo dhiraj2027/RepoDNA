@@ -20,7 +20,7 @@ Open **[127.0.0.1:5173](http://127.0.0.1:5173)**. The API listens on 127.0.0.1:4
 1. Click **Try the demo repository** to build a local three-commit fixture. Alternatively paste `https://github.com/dhiraj2027/RepoDNA`. A user profile alone cannot be analyzed.
 2. Open **Architecture**, select `lib/cart.js` and highlight cycles. Follow a reference to Monaco. Switch to functions to inspect `total`.
 3. In **Impact simulator**, remove `lib/cart.js`. Follow a path to a test or component, then reset. Try changing the signature of `total` to `items, currency`.
-4. In **Time machine**, open the middle commit. Review the rename, deletion and graph diff. Compare the earliest and latest revisions.
+4. In **Time machine**, open the middle commit. Select **Follow** beside `lib/format.js` to see its earlier name. Jump to that commit, compare the earliest and latest graphs, and follow `legacy.js` from the middle commit to inspect its deletion.
 5. Review **Code health** and download the **Documentation** report, including a Mermaid diagram and contribution history. The AI assistant is optional.
 
 ![Cytoscape explorer with the demo cart selected](docs/images/architecture.png)
@@ -74,13 +74,13 @@ Use a root `.env` based on [.env.example](.env.example). All variables are optio
 | verify                            | Generate, lint, check formatting, run coverage, build and run browser tests |
 | bench, test:live                  | Local synthetic benchmark or optional public GitHub check                   |
 
-For Playwright, run `npx playwright install chromium` once or set `BROWSER_CHANNEL=msedge` if Edge is already installed. Stop dev servers before browser tests. See [testing and measurements](docs/testing.md) for isolated database tests.
+For Playwright, run `npx playwright install chromium` once or set `BROWSER_CHANNEL=msedge` if Edge is already installed. Playwright uses ports 5174 and 4311 so the development session can stay open. See [testing and measurements](docs/testing.md) for isolated database tests.
 
 ## Scope and measurements
 
 The analyzer understands JS, JSX, MJS and CJS. Other allowlisted UTF-8 text, including TypeScript, is read-only. Imports, exports and calls come from syntax and lexical scope. Framework wiring, computed loads, reassignments and external consumers can escape detection. Risk is a prioritization heuristic. The graph displays up to 90 nodes at once. Use search, filters and neighborhood mode for larger projects.
 
-On the recorded Windows run, the in-memory parser and graph took 24.1 ms for 20 synthetic modules and 145.6 ms for 500. Removal simulation took 3.3 and 4.5 ms respectively. These are individual measurements excluding network, Git history, storage and rendering. See [test scope](docs/testing.md).
+On the recorded Windows run, the in-memory parser and graph took 42.2 ms for 20 synthetic modules and 161.4 ms for 500. Removal simulation took 4.4 and 4.0 ms respectively. These are individual measurements excluding network, Git history, storage and rendering. See the [measurements and review scope](docs/quality-review.md).
 
 ## Troubleshooting
 
@@ -92,6 +92,6 @@ On the recorded Windows run, the in-memory parser and graph took 24.1 ms for 20 
 
 ## Engineering notes
 
-Read the [architecture](docs/architecture.md), [algorithms](docs/algorithms.md), [API](docs/api.md), [verification report](docs/testing.md), [interview guide](docs/interview-guide.md) and [phase log](PROJECT_STATUS.md).
+Read the [architecture](docs/architecture.md), [algorithms](docs/algorithms.md), [API](docs/api.md), [QA review](docs/quality-review.md), [verification instructions](docs/testing.md), [interview guide](docs/interview-guide.md) and [phase log](PROJECT_STATUS.md).
 
 This is a local, single-user tool. Do not publish the dev server. Future improvements include package export maps, finer incremental parsing across refreshes, better JSX and runtime dispatch modeling, and streaming very large graph neighborhoods.

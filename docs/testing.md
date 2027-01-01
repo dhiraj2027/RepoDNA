@@ -2,11 +2,15 @@
 
 ## Reproduce locally
 
-Use Node 24, Git and npm. Run `npm ci`. Stop running development servers before Playwright. Use `npx playwright install chromium` once, or in PowerShell run `$env:BROWSER_CHANNEL = 'msedge'` to reuse installed Edge. `npm run verify` generates the ORM client, lints, checks formatting, collects Vitest coverage, builds and runs Playwright against local development servers. Playwright starts an in-memory API with Gemini disabled.
+Use Node 24, Git and npm. Run `npm ci`. Leave ports 5174 and 4311 free for Playwright. Use `npx playwright install chromium` once, or in PowerShell run `$env:BROWSER_CHANNEL = 'msedge'` to reuse installed Edge. `npm run verify` generates the ORM client, lints, checks formatting, collects Vitest coverage, builds and runs Playwright against local development servers. Playwright starts an in-memory API with Gemini disabled.
 
 The PostgreSQL test requires a dedicated empty local database with a name ending in `_test`. Use separate process environment variables `DATABASE_URL` and `TEST_DATABASE_URL` pointing to that disposable database. Run `npm run db:migrate` first. Never target application data. Without TEST_DATABASE_URL the optional database test is skipped. The CI workflow provisions a fresh isolated PostgreSQL service.
 
-## Recorded local run
+## Independent review
+
+See the [engineering quality report](quality-review.md) for the latest results, regressions, commit history and limitations.
+
+## Original delivery run at 4b7dbde
 
 Windows, Node 24.24.0, Git 2.46.0, PostgreSQL 17.12 and headless Edge. Results are local observations. GitHub Actions runs separately.
 

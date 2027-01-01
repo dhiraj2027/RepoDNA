@@ -31,3 +31,12 @@ Planned sequence follows the attached brief. Foundation → import → parser �
 13. Phase 7 follow-up (after e398f4c). File history now follows Git-detected renames in both directions and stops at additions and deletions. File selection survives reload. All 45 unit tests, three targeted Edge workflows, formatting, lint and production build passed. History remains limited to the configured first-parent window. Pending work includes print output checks, keyboard navigation and the final report.
 
 14. Phases 9 and 10 follow-up (after 1849322). Keyboard users can skip navigation and identify file distribution metrics. Gemini source references now accompany the optional overview in downloaded Markdown and print output. Two targeted Edge tests passed with a stub provider, including browser-generated PDF output. A separate clean offline installation and Prisma migration check passed. Live provider verification still requires configuration and consent.
+
+15. Phase 11 follow-up (after a98ba10). Updated the runbook, history algorithm, cache documentation and [engineering quality report](docs/quality-review.md). The complete `npm run verify` passed on Windows with 45 unit tests, 19 integration tests including PostgreSQL, 16 Edge tests, Prisma generation, ESLint, Prettier and the production build. Server and shared line coverage reached 90.17%. Vite warns about the lazy editor bundle.
+
+## Phase status after review
+
+- Phases 0–1 and 3–8 have implemented functionality and passing local checks. The review covers file history and the analyzer changes through version 6. Git rename detection and static analysis remain heuristic.
+- Phase 2 passed local import, limits, cancellation and recovery checks. The prior delivery verified a public import. Live retrieval and network cancellation were not repeated for this revision.
+- Phase 9 passed deterministic documentation, citations, print and mocked AI tests. Live Gemini remains unverified without explicit configuration and consent.
+- Phases 10–11 passed local verification and have updated documentation. Cross-platform runs, remote CI, long-duration profiling and comprehensive accessibility testing remain unverified. No push was performed during review or continuation.
