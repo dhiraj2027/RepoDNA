@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useData } from './api'
-import { compare } from '../../shared/compare'
+import { compare, fileEvolution } from '../../shared/compare'
 import Graph from './Graph'
 export default function Timeline({ repo, history: { commits, limited } }) {
   const [params, setParams] = useSearchParams()
@@ -12,8 +12,27 @@ export default function Timeline({ repo, history: { commits, limited } }) {
   const compareIndex = commits.findIndex((c) => c.hash === params.get('from'))
   const base = compareIndex < 0 ? commits.length - 1 : compareIndex
   const [playing, play] = useState(false)
+  const traced = params.get('file')
+  const evolution = traced
+    ? fileEvolution(
+        commits,
+        commits.findIndex((c) => c.hash === params.get('at')),
+        traced,
+      )
+    : []
+  function follow(file) {
+    play(false)
+    setParams({
+      node: commits[index].hash,
+      from: commits[base].hash,
+      ...(file ? { file, at: commits[index].hash } : {}),
+    })
+  }
   const change = (at, from, replace = false) =>
-    setParams({ node: commits[at].hash, from: commits[from].hash }, { replace })
+    setParams(
+      { ...Object.fromEntries(params), node: commits[at].hash, from: commits[from].hash },
+      { replace },
+    )
   const set = (i) => change(i, base, playing)
   const choose = (i) => change(index, i)
   const current = commits[index],
@@ -120,13 +139,43 @@ export default function Timeline({ repo, history: { commits, limited } }) {
           <code className="text-emerald-300">
             {current.hash.slice(0, 7)} +{current.insertions} −{current.deletions}
           </code>
+          {evolution.length > 0 && (
+            <section aria-label="File history" className="my-4">
+              <div className="tools">
+                <h3>File history</h3>
+                <button onClick={() => follow('')}>Stop following</button>
+              </div>
+              <p>Changes in this history window, including Git-detected renames.</p>
+              {evolution.map(({ index: i, file }) => (
+                <button
+                  key={commits[i].hash}
+                  className={'row ' + (index === i ? 'active' : '')}
+                  aria-current={index === i ? 'step' : undefined}
+                  onClick={() => jump(i)}
+                >
+                  <code>{commits[i].hash.slice(0, 7)}</code>
+                  <span>
+                    {file.status} · {file.path}
+                  </span>
+                </button>
+              ))}
+            </section>
+          )}
           <details open>
             <summary>{current.files.length} changed files</summary>
             {current.files.map((f) => (
-              <p key={f.path}>
-                {f.status} {f.oldPath && f.oldPath + ' → '}
-                {f.path}
-              </p>
+              <button
+                key={f.path}
+                className="row"
+                onClick={() => follow(f.path)}
+                aria-label={'Follow ' + f.path}
+              >
+                <span>
+                  {f.status} {f.oldPath && f.oldPath + ' → '}
+                  {f.path}
+                </span>
+                <small className="ml-auto">Follow</small>
+              </button>
             ))}
           </details>
           <h3>Commits</h3>

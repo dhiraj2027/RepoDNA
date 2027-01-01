@@ -25,3 +25,7 @@ Planned sequence follows the attached brief. Foundation → import → parser �
 10. (after 537f6e0) Clean install, migration and persistence on isolated PostgreSQL 17, live import of 537f6e0, audit (0 findings), lint, formatting, build, 33 Vitest and 5 Edge tests passed. 88.23% lines on server and shared code. Fixed navigation and caching, added arity and rename checks. Live Gemini not run.
 
 11. (after e7d008a) README, screenshots, architecture, algorithms, API, test results, interview guide and CI. All local links valid. Final npm run verify passed (33 Vitest and 5 browser tests). Live Gemini and cross-platform desktop runs remain unverified.
+
+12. Independent review (17da5fa through e398f4c). Corrected scope and alias resolution, symbol impact, historical snapshots, cache recovery, database pagination, provider errors and browser navigation. The review used isolated PostgreSQL, Git fixtures and Edge. Detailed verification follows in the engineering report.
+
+13. Phase 7 follow-up (after e398f4c). File history now follows Git-detected renames in both directions and stops at additions and deletions. File selection survives reload. All 45 unit tests, three targeted Edge workflows, formatting, lint and production build passed. History remains limited to the configured first-parent window. Pending work includes print output checks, keyboard navigation and the final report.

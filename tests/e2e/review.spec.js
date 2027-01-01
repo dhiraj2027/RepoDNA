@@ -99,6 +99,25 @@ test('timeline keeps selection and comparison across reload and back', async ({ 
     page.getByRole('heading', { name: 'Add cart totals and tax estimates' }),
   ).toBeVisible()
 })
+test('follows a renamed file to its earlier commit and restores it after reload', async ({
+  page,
+}) => {
+  await visit(page, 'Time machine')
+  await page.getByRole('button', { name: 'Older' }).click()
+  await page.getByRole('button', { name: 'Follow lib/format.js' }).click()
+  const trail = page.getByRole('region', { name: 'File history' })
+  await expect(trail).toContainText('R · lib/format.js')
+  await trail.getByText('A · lib/money.js').click()
+  await expect(page.getByRole('heading', { name: 'Introduce currency formatting' })).toBeVisible()
+  await page.reload()
+  await expect(trail.locator('[aria-current=step]')).toContainText('lib/money.js')
+  await trail.getByText('R · lib/format.js').click()
+  await trail.getByText('Stop following').click()
+  await expect(trail).toHaveCount(0)
+  await page.getByRole('button', { name: 'Follow legacy.js' }).click()
+  await expect(trail).toContainText('D · legacy.js')
+  await expect(trail).toContainText('A · legacy.js')
+})
 test('all change modes, resets and source references', async ({ page }) => {
   await visit(page, 'Impact simulator')
   for (const action of [
